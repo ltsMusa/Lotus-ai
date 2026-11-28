@@ -28,6 +28,8 @@
 
 import config from "./config.js";
 import { showToast } from "./toast.js";
+import { errorFromResponse } from "./providers/providerError.js";
+import { withKeyPool, searchKeysOf } from "./keyPool.js";
 
 const OVERALL_TIMEOUT_MS = 7000;
 const MAX_CONTEXT_CHARS = 3500;
@@ -94,15 +96,6 @@ function clip(text, max) {
     return clean.length > max ? clean.slice(0, max).trimEnd() + "…" : clean;
 }
 
-function detectProvider(key) {
-
-    if (config.searchProvider === "tavily" || config.searchProvider === "jina") return config.searchProvider;
-
-    if (/^tvly-/i.test(key)) return "tavily";
-
-    return "jina";
-}
-
 async function viaTavily(query, key, signal) {
 
     const response = await fetch("https://api.tavily.com/search", {
@@ -117,7 +110,7 @@ async function viaTavily(query, key, signal) {
         signal
     });
 
-    if (!response.ok) throw new Error(`Tavily ${response.status}`);
+    if (!response.ok) throw await errorFromResponse(response, "Tavily");
 
     const data = await response.json();
 
@@ -140,7 +133,7 @@ async function viaJina(query, key, signal) {
         signal
     });
 
-    if (!response.ok) throw new Error(`Jina ${response.status}`);
+    if (!response.ok) throw await errorFromResponse(response, "Jina");
 
     const data = await response.json();
 
@@ -251,18 +244,15 @@ export async function searchWeb(query, externalController = null) {
 
     const attempts = [];
 
-    const key = config.searchApiKey;
+    // Every search key the user has, Tavily's first; each provider's keys take turns by use (js/keyPool.js).
+    for (const [provider, label, run] of [["tavily", "Tavily", viaTavily], ["jina", "Jina", viaJina]]) {
 
-    if (key) {
+        if (!searchKeysOf(provider).length) continue;
 
-        attempts.push(async () => {
-
-            const provider = detectProvider(key);
-
-            const results = provider === "tavily" ? await viaTavily(text, key, signal) : await viaJina(text, key, signal);
-
-            return { provider: provider === "tavily" ? "Tavily" : "Jina", results };
-        });
+        attempts.push(async () => ({
+            provider: label,
+            results: await withKeyPool(provider, key => run(text, key, signal))
+        }));
     }
 
     attempts.push(() => viaProxy(text, signal));

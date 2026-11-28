@@ -3,7 +3,8 @@ console.log("gemini.js yüklendi");
 import config from "../config.js";
 import { fetchWithTimeout } from "../utils.js";
 import { streamSSE, extractGeminiDelta } from "../streaming.js";
-import { ProviderError, classifyHttpStatus } from "./providerError.js";
+import { ProviderError, errorFromResponse } from "./providerError.js";
+import { withKeyPool } from "../keyPool.js";
 
 function toGeminiContents(history) {
 
@@ -19,21 +20,56 @@ export default class GeminiProvider {
 
     async sendMessage({ history = [], systemPrompt = "" } = {}) {
 
-        const apiKey = config.providers.gemini.apiKey;
+        return withKeyPool("gemini", async apiKey => {
 
-        if (!apiKey) {
+            const model = config.providers.gemini.model || "gemini-3.8-flash";
 
-            throw new ProviderError("Gemini API anahtarı ayarlanmamış.", "NO_KEY");
-        }
+            let response;
 
-        const model = config.providers.gemini.model || "gemini-3.8-flash";
+            try {
 
-        let response;
+                response = await fetchWithTimeout(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents: toGeminiContents(history)
+                        })
+                    },
+                    15000
+                );
 
-        try {
+            } catch (error) {
 
-            response = await fetchWithTimeout(
-                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                if (error.code === "TIMEOUT") throw new ProviderError("Gemini zaman aşımına uğradı.", "TIMEOUT");
+
+                throw new ProviderError("Gemini bağlantısı başarısız.", "NETWORK");
+            }
+
+            if (!response.ok) throw await errorFromResponse(response, "Gemini");
+
+            const data = await response.json();
+
+            const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text).join("");
+
+            if (!text) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
+
+            return text;
+        });
+    }
+
+    async sendMessageStream({ history = [], systemPrompt = "" } = {}, onToken, controller = null) {
+
+        return withKeyPool("gemini", async apiKey => {
+
+            const model = config.providers.gemini.model || "gemini-3.8-flash";
+
+            let fullText = "";
+
+            await streamSSE(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`,
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -42,74 +78,26 @@ export default class GeminiProvider {
                         contents: toGeminiContents(history)
                     })
                 },
-                15000
+                json => {
+
+                    const delta = extractGeminiDelta(json);
+
+                    if (delta) {
+
+                        fullText += delta;
+
+                        onToken?.(delta, fullText);
+                    }
+                },
+                "Gemini",
+                60000,
+                controller
             );
 
-        } catch (error) {
+            if (!fullText) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
 
-            if (error.code === "TIMEOUT") throw new ProviderError("Gemini zaman aşımına uğradı.", "TIMEOUT");
-
-            throw new ProviderError("Gemini bağlantısı başarısız.", "NETWORK");
-        }
-
-        if (!response.ok) {
-
-            const code = classifyHttpStatus(response.status);
-
-            throw new ProviderError(`Gemini hatası (${response.status})`, code);
-        }
-
-        const data = await response.json();
-
-        const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text).join("");
-
-        if (!text) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
-
-        return text;
-    }
-
-    async sendMessageStream({ history = [], systemPrompt = "" } = {}, onToken, controller = null) {
-
-        const apiKey = config.providers.gemini.apiKey;
-
-        if (!apiKey) {
-
-            throw new ProviderError("Gemini API anahtarı ayarlanmamış.", "NO_KEY");
-        }
-
-        const model = config.providers.gemini.model || "gemini-3.8-flash";
-
-        let fullText = "";
-
-        await streamSSE(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    system_instruction: { parts: [{ text: systemPrompt }] },
-                    contents: toGeminiContents(history)
-                })
-            },
-            json => {
-
-                const delta = extractGeminiDelta(json);
-
-                if (delta) {
-
-                    fullText += delta;
-
-                    onToken?.(delta, fullText);
-                }
-            },
-            "Gemini",
-            60000,
-            controller
-        );
-
-        if (!fullText) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
-
-        return fullText;
+            return fullText;
+        });
     }
 
     /**
@@ -120,64 +108,55 @@ export default class GeminiProvider {
      */
     async sendMessageWithImages({ history = [], systemPrompt = "", message = "", images = [] } = {}) {
 
-        const apiKey = config.providers.gemini.apiKey;
+        return withKeyPool("gemini", async apiKey => {
 
-        if (!apiKey) {
+            const model = config.providers.gemini.model || "gemini-3.8-flash";
 
-            throw new ProviderError("Gemini API anahtarı ayarlanmamış.", "NO_KEY");
-        }
+            const imageParts = images.map(image => ({
+                inline_data: {
+                    mime_type: image.mimeType,
+                    data: image.dataUrl.split(",")[1] || ""
+                }
+            }));
 
-        const model = config.providers.gemini.model || "gemini-3.8-flash";
+            const contents = [
+                ...toGeminiContents(history),
+                { role: "user", parts: [{ text: message }, ...imageParts] }
+            ];
 
-        const imageParts = images.map(image => ({
-            inline_data: {
-                mime_type: image.mimeType,
-                data: image.dataUrl.split(",")[1] || ""
+            let response;
+
+            try {
+
+                response = await fetchWithTimeout(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents
+                        })
+                    },
+                    30000
+                );
+
+            } catch (error) {
+
+                if (error.code === "TIMEOUT") throw new ProviderError("Gemini zaman aşımına uğradı.", "TIMEOUT");
+
+                throw new ProviderError("Gemini bağlantısı başarısız.", "NETWORK");
             }
-        }));
 
-        const contents = [
-            ...toGeminiContents(history),
-            { role: "user", parts: [{ text: message }, ...imageParts] }
-        ];
+            if (!response.ok) throw await errorFromResponse(response, "Gemini");
 
-        let response;
+            const data = await response.json();
 
-        try {
+            const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text).join("");
 
-            response = await fetchWithTimeout(
-                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        system_instruction: { parts: [{ text: systemPrompt }] },
-                        contents
-                    })
-                },
-                30000
-            );
+            if (!text) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
 
-        } catch (error) {
-
-            if (error.code === "TIMEOUT") throw new ProviderError("Gemini zaman aşımına uğradı.", "TIMEOUT");
-
-            throw new ProviderError("Gemini bağlantısı başarısız.", "NETWORK");
-        }
-
-        if (!response.ok) {
-
-            const code = classifyHttpStatus(response.status);
-
-            throw new ProviderError(`Gemini hatası (${response.status})`, code);
-        }
-
-        const data = await response.json();
-
-        const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text).join("");
-
-        if (!text) throw new ProviderError("Gemini boş yanıt döndürdü.", "SERVER");
-
-        return text;
+            return text;
+        });
     }
 }

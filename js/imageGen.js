@@ -36,6 +36,8 @@
  */
 
 import config from "./config.js";
+import { ProviderError } from "./providers/providerError.js";
+import { withKeyPool } from "./keyPool.js";
 
 import {
     normalizeImageSettings,
@@ -308,11 +310,41 @@ async function toStoredDataUrl(mime, base64) {
 }
 
 /**
+ * Tries Gemini with the pool's best key, the next key when one is spent or refused (js/keyPool.js).
  * @returns {Promise<{ url: string } | { fail: string }>}  `fail` is a kind from classifyGeminiImage
  */
 async function tryGemini({ text, signal }) {
 
-    const key = String(config.providers.gemini?.apiKey ?? "").trim();
+    try {
+
+        return await withKeyPool("gemini", async key => {
+
+            const result = await tryGeminiKey({ text, signal, key });
+
+            // A spent or refused key is the pool's business: it moves on to the next key.
+            if (result.fail === "quota") throw new ProviderError("Gemini görsel kotası doldu.", "RATE_LIMIT");
+
+            if (result.fail === "auth") throw new ProviderError("Gemini anahtarı kabul edilmedi.", "AUTH");
+
+            return result;
+        });
+
+    } catch (error) {
+
+        // Every key spent/refused: the same answer the single key used to give.
+        if (error?.code === "RATE_LIMIT") return { fail: "quota" };
+
+        if (error?.code === "AUTH") return { fail: "auth" };
+
+        if (error?.code === "NO_KEY") return { fail: "auth" };
+
+        if (error instanceof ProviderError) return { fail: "other" };
+
+        throw error;
+    }
+}
+
+async function tryGeminiKey({ text, signal, key }) {
 
     const model = String(config.providers.gemini?.imageModel ?? "").trim() || GEMINI_IMAGE_MODEL;
 

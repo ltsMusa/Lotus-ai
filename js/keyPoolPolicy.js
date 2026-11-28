@@ -110,14 +110,16 @@ export function extractKeys(text) {
     return { found, unknown: Math.min(unknown, LIMITS.unknown), duplicates, truncated };
 }
 
-/** Trimmed, de-duplicated, order kept, capped. */
+/** Text keys only (a number or object in a damaged save is not a key); trimmed, de-duplicated, order kept, capped. */
 export function uniqueKeys(list, max = LIMITS.perProvider) {
 
     const out = [];
 
     for (const item of Array.isArray(list) ? list : []) {
 
-        const key = String(item ?? "").trim();
+        if (typeof item !== "string") continue;
+
+        const key = item.trim();
 
         if (key && key.length <= LIMITS.keyChars && !out.includes(key)) out.push(key);
 

@@ -50,7 +50,7 @@ test("buildBackup: oldest first, empty chats left out, pins kept, keys only on r
         pinnedIds: new Set(["b"]),
         memories: [{ content: "Kahveyi sütsüz içerim", category: "preference", importance: 3 }],
         settings: { theme: "midnight", personalization: { nickname: "Musa" } },
-        keys: { groq: GROQ, gemini: GEMINI, openai: "sk-nope" },
+        keys: { groq: [GROQ], gemini: [GEMINI], openai: ["sk-nope"] },
         now: new Date("2026-11-05T10:00:00Z"),
         appVersion: "7.1-beta"
     });
@@ -65,9 +65,9 @@ test("buildBackup: oldest first, empty chats left out, pins kept, keys only on r
     assert.deepEqual(backup.settings, { personalization: { nickname: "Musa" }, theme: "midnight" });
     assert.ok(!JSON.stringify(backup).includes(GROQ));
 
-    const withKeys = buildBackup({ conversations: sample(), keys: { groq: GROQ, gemini: "AIza-too-short", openai: "sk-x" }, includeKeys: true });
+    const withKeys = buildBackup({ conversations: sample(), keys: { groq: [GROQ, GROQ], gemini: ["AIza-too-short"], openai: ["sk-x"] }, includeKeys: true });
 
-    assert.deepEqual(withKeys.keys, { groq: GROQ }, "only well-formed Groq/Gemini keys");
+    assert.deepEqual(withKeys.keys, { groq: [GROQ] }, "only well-formed keys, once each");
 });
 
 test("a backup survives a trip through JSON unchanged", () => {
@@ -77,7 +77,7 @@ test("a backup survives a trip through JSON unchanged", () => {
         pinnedIds: ["a"],
         memories: [{ content: "Tatlıyı severim", category: "preference", importance: 2 }],
         settings: { image: { aspect: "wide", style: "anime", enhance: false }, voice: { rate: 1.1 } },
-        keys: { gemini: GEMINI },
+        keys: { gemini: [GEMINI] },
         includeKeys: true,
         now: new Date("2026-11-05T10:00:00Z")
     });
@@ -88,7 +88,7 @@ test("a backup survives a trip through JSON unchanged", () => {
     assert.deepEqual(parsed.backup.conversations, built.conversations);
     assert.deepEqual(parsed.backup.memories, built.memories);
     assert.deepEqual(parsed.backup.settings, built.settings);
-    assert.deepEqual(parsed.backup.keys, { gemini: GEMINI });
+    assert.deepEqual(parsed.backup.keys, { gemini: [GEMINI] });
     assert.deepEqual(parsed.stats, {
         skippedConversations: 0, skippedMessages: 0, skippedMemories: 0,
         conversations: 2, messages: 4, memories: 1, hasSettings: true, hasKeys: true
@@ -194,7 +194,7 @@ test("parseBackup: memories, settings and keys are cleaned", () => {
     assert.deepEqual(Object.keys(backup.settings.personalization).sort(), ["about", "nickname"]);
     assert.deepEqual(backup.settings.image, { aspect: "wide", enhance: false });
 
-    assert.deepEqual(backup.keys, { gemini: GEMINI }, "only a well-formed key survives");
+    assert.deepEqual(backup.keys, { gemini: [GEMINI] }, "only a well-formed key survives; an older file's single text becomes a list");
 });
 
 test("pickRestorableSettings tolerates anything", () => {
@@ -284,4 +284,43 @@ test("backupReminderDue: rare, only for guests who have something to lose", () =
     assert.equal(backupReminderDue({ signedIn: false, conversationCount: 9, lastReminderAt: now - REMINDER_EVERY_MS - 1, now }), true);
     // garbage and clocks that went backwards never block the reminder forever
     assert.equal(backupReminderDue({ signedIn: false, conversationCount: 9, lastBackupAt: "x", lastReminderAt: now + 1e9, now }), true);
+});
+
+test("keys: many per provider, mixed providers, a key filed under the wrong provider is dropped, repeats are one", () => {
+
+    const MORE_GROQ = "gsk_" + "Zz9yX8wV7uT6sR5qP4oN3mL2kJ1iH0gF9eD8".padEnd(40, "q");
+    const TAVILY = "tvly-dev-aB3dE5fG7hJ9kL1mN3p";
+    const JINA = "jina_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY";
+    const OPENROUTER = "sk-or-v1-aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY";
+    const OPENAI = "sk-proj-aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY";
+
+    const built = buildBackup({
+        conversations: sample(),
+        keys: { groq: [GROQ, MORE_GROQ, GROQ], gemini: [GEMINI, GROQ], openai: [OPENAI, OPENROUTER], openrouter: [OPENROUTER], tavily: [TAVILY], jina: [JINA, TAVILY], hostile: ["x"] },
+        includeKeys: true
+    });
+
+    assert.deepEqual(built.keys, {
+        groq: [GROQ, MORE_GROQ],
+        gemini: [GEMINI],
+        openai: [OPENAI],
+        openrouter: [OPENROUTER],
+        tavily: [TAVILY],
+        jina: [JINA]
+    });
+
+    const again = parseBackup(JSON.stringify(built));
+
+    assert.deepEqual(again.backup.keys, built.keys);
+    assert.equal(again.stats.hasKeys, true);
+
+    // a file edited by hand: lists of junk, numbers and nested objects
+    const edited = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, conversations: [], keys: { groq: [5, null, {}, GROQ, "gsk_x"], gemini: { a: 1 }, tavily: 7 } }));
+
+    assert.deepEqual(edited.backup.keys, { groq: [GROQ] });
+
+    const none = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, conversations: [], keys: { groq: ["nope"] } }));
+
+    assert.equal(none.backup.keys, undefined);
+    assert.equal(none.stats.hasKeys, false);
 });

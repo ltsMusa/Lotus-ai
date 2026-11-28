@@ -56,6 +56,7 @@ const APP_SHELL = [
     "./js/dataTools.js",
     "./js/imageGen.js",
     "./js/keyPool.js",
+    "./js/keyPoolUI.js",
     "./js/keyPoolPolicy.js",
     "./js/imagePolicy.js",
     "./js/imageStudio.js",

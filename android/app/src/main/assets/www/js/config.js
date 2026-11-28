@@ -25,6 +25,7 @@ import { DEFAULT_PERSONALIZATION, normalizePersonalization } from "./personaliza
 import { DEFAULT_THEME, normalizeTheme } from "./themeList.js";
 import { DEFAULT_NOTIFICATIONS, normalizeNotifications } from "./notifyPolicy.js";
 import { DEFAULT_IMAGE_SETTINGS, normalizeImageSettings, GEMINI_IMAGE_MODEL } from "./imagePolicy.js";
+import { uniqueKeys } from "./keyPoolPolicy.js";
 
 const STORAGE_KEY = "lotus_config_v1";
 
@@ -40,10 +41,10 @@ const DEFAULTS = {
 
     providers: {
         // imageModel: used only for pictures ("Görsel stüdyosu"); see js/imagePolicy.js
-        gemini: { apiKey: "", model: "gemini-3.8-flash", imageModel: GEMINI_IMAGE_MODEL },
-        groq: { apiKey: "", model: "openai/gpt-oss-120b", visionModel: "qwen/qwen3.8-27b" },
-        openai: { apiKey: "", model: "gpt-4o-mini" },
-        openrouter: { apiKey: "", model: "openai/gpt-4o-mini" },
+        gemini: { apiKey: "", extraKeys: [], model: "gemini-3.8-flash", imageModel: GEMINI_IMAGE_MODEL },
+        groq: { apiKey: "", extraKeys: [], model: "openai/gpt-oss-120b", visionModel: "qwen/qwen3.8-27b" },
+        openai: { apiKey: "", extraKeys: [], model: "gpt-4o-mini" },
+        openrouter: { apiKey: "", extraKeys: [], model: "openai/gpt-4o-mini" },
         ollama: { baseUrl: "http://localhost:11434", model: "" } // "" = auto-pick by device tier
     },
 
@@ -119,8 +120,16 @@ const DEFAULTS = {
     // the server's /api/search → keyless Wikipedia. "auto" picks the
     // provider from the key's prefix (tvly- → Tavily, jina_ → Jina).
     searchProvider: "auto",
-    searchApiKey: ""
+    searchApiKey: "",
+    // More keys for the same: Settings → Yapay Zekâ → Anahtar havuzu (js/keyPool.js).
+    // Each provider keeps one "main" key (apiKey / searchApiKey, what the old
+    // single field shows and what account sync carries) plus these extras; the
+    // app uses whichever of them is least used and still works.
+    searchExtraKeys: []
 };
+
+// Providers whose keys form a pool.
+const POOLED = ["groq", "gemini", "openai", "openrouter"];
 
 // Model IDs that providers have shut down. A saved config keeps the
 // defaults it was first written with, so just changing DEFAULTS would
@@ -190,6 +199,30 @@ config.theme = normalizeTheme(config.theme);
 config.notifications = normalizeNotifications(config.notifications);
 config.image = normalizeImageSettings(config.image);
 
+// One key list per provider: main key first, extras after, no blanks or repeats —
+// whatever a hand-edited or damaged saved value looked like.
+function normalizeKeyPools(target) {
+
+    for (const name of POOLED) {
+
+        const entry = target.providers[name];
+
+        if (!entry) continue;
+
+        const pool = uniqueKeys([entry.apiKey, ...(Array.isArray(entry.extraKeys) ? entry.extraKeys : [])]);
+
+        entry.apiKey = pool[0] ?? "";
+        entry.extraKeys = pool.slice(1);
+    }
+
+    const search = uniqueKeys([target.searchApiKey, ...(Array.isArray(target.searchExtraKeys) ? target.searchExtraKeys : [])]);
+
+    target.searchApiKey = search[0] ?? "";
+    target.searchExtraKeys = search.slice(1);
+}
+
+normalizeKeyPools(config);
+
 function migrateRetiredModels(target) {
 
     let changed = false;
@@ -250,11 +283,27 @@ config.setProvider = function (providerName) {
     return true;
 };
 
-config.setProviderKey = function (providerName, apiKey) {
+// ---- API keys: one main key + extras per provider (the "pool") ----
 
-    if (!this.providers[providerName]) return false;
+/** Every key of a provider, main key first. */
+config.getProviderKeys = function (providerName) {
 
-    this.providers[providerName].apiKey = String(apiKey || "").trim();
+    const entry = this.providers[providerName];
+
+    if (!entry || !POOLED.includes(providerName)) return [];
+
+    return uniqueKeys([entry.apiKey, ...(Array.isArray(entry.extraKeys) ? entry.extraKeys : [])]);
+};
+
+/** Replaces the whole pool; the first key becomes the main key. */
+config.setProviderKeys = function (providerName, keys) {
+
+    if (!POOLED.includes(providerName) || !this.providers[providerName]) return false;
+
+    const pool = uniqueKeys(keys);
+
+    this.providers[providerName].apiKey = pool[0] ?? "";
+    this.providers[providerName].extraKeys = pool.slice(1);
 
     persist();
 
@@ -269,6 +318,41 @@ config.setProviderKey = function (providerName, apiKey) {
     }
 
     return true;
+};
+
+/** Sets the MAIN key (the single field in Settings). The extras stay; a repeat of one of them is not kept twice. */
+config.setProviderKey = function (providerName, apiKey) {
+
+    if (!this.providers[providerName]) return false;
+
+    if (!POOLED.includes(providerName)) {
+
+        // Ollama has no pool.
+        this.providers[providerName].apiKey = String(apiKey || "").trim();
+
+        persist();
+
+        return true;
+    }
+
+    return this.setProviderKeys(providerName, [String(apiKey || "").trim(), ...this.getProviderKeys(providerName).slice(1)]);
+};
+
+/** Adds keys to the pool (already-present keys are skipped). @returns {number} how many were new */
+config.addProviderKeys = function (providerName, keys) {
+
+    const before = this.getProviderKeys(providerName);
+
+    if (!this.setProviderKeys(providerName, [...before, ...(Array.isArray(keys) ? keys : [])])) return 0;
+
+    return this.getProviderKeys(providerName).length - before.length;
+};
+
+config.removeProviderKey = function (providerName, key) {
+
+    const target = String(key ?? "").trim();
+
+    return this.setProviderKeys(providerName, this.getProviderKeys(providerName).filter(item => item !== target));
 };
 
 config.setProviderModel = function (providerName, model) {
@@ -428,11 +512,43 @@ config.setWebSearchEnabled = function (enabled) {
     persist();
 };
 
-config.setSearchApiKey = function (key) {
+config.getSearchKeys = function () {
 
-    this.searchApiKey = String(key || "").trim();
+    return uniqueKeys([this.searchApiKey, ...(Array.isArray(this.searchExtraKeys) ? this.searchExtraKeys : [])]);
+};
+
+config.setSearchKeys = function (keys) {
+
+    const pool = uniqueKeys(keys);
+
+    this.searchApiKey = pool[0] ?? "";
+    this.searchExtraKeys = pool.slice(1);
 
     persist();
+
+    return true;
+};
+
+/** Sets the MAIN search key (the single field in Settings); the extras stay. */
+config.setSearchApiKey = function (key) {
+
+    return this.setSearchKeys([String(key || "").trim(), ...this.getSearchKeys().slice(1)]);
+};
+
+config.addSearchKeys = function (keys) {
+
+    const before = this.getSearchKeys();
+
+    this.setSearchKeys([...before, ...(Array.isArray(keys) ? keys : [])]);
+
+    return this.getSearchKeys().length - before.length;
+};
+
+config.removeSearchKey = function (key) {
+
+    const target = String(key ?? "").trim();
+
+    return this.setSearchKeys(this.getSearchKeys().filter(item => item !== target));
 };
 
 config.setSearchProvider = function (provider) {

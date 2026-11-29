@@ -22,21 +22,21 @@ export const PERSONALIZATION_LIMITS = {
 };
 
 export const STYLE_OPTIONS = [
-    ["auto", "Otomatik (varsayılan)"],
-    ["short", "Çok kısa ve net"],
-    ["detailed", "Ayrıntılı ve kapsamlı"]
+    ["auto", "Otomatik (varsayılan)", "Uzunluğu soruya göre Lotus ayarlar"],
+    ["short", "Çok kısa ve net", "Giriş ve dolgu yok, doğrudan cevap"],
+    ["detailed", "Ayrıntılı ve kapsamlı", "Adım adım, örnekli açıklamalar"]
 ];
 
 export const TONE_OPTIONS = [
-    ["auto", "Doğal (varsayılan)"],
-    ["casual", "Daha samimi ve esprili"],
-    ["professional", "Daha ciddi ve profesyonel"]
+    ["auto", "Doğal (varsayılan)", "Konuşmanın havasına uyar"],
+    ["casual", "Daha samimi ve esprili", "Rahat, sıcak, arada espri"],
+    ["professional", "Daha ciddi ve profesyonel", "Resmî, düzgün, abartısız"]
 ];
 
 export const LANGUAGE_OPTIONS = [
-    ["auto", "Otomatik (benim dilimde)"],
-    ["tr", "Hep Türkçe"],
-    ["en", "Hep İngilizce"]
+    ["auto", "Otomatik (benim dilimde)", "Hangi dilde yazarsan o dilde cevaplar"],
+    ["tr", "Hep Türkçe", "Sen ne yazarsan yaz"],
+    ["en", "Hep İngilizce", "Pratik yapmak ya da yabancı iş için"]
 ];
 
 export const DEFAULT_PERSONALIZATION = {

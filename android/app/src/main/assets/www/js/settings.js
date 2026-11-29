@@ -227,9 +227,9 @@ function renderAIPanel() {
         <label class="settings-field">
             <span>Arama sağlayıcısı</span>
             <select id="settings-search-provider">
-                <option value="auto" ${config.searchProvider === "auto" ? "selected" : ""}>Otomatik (anahtardan anla)</option>
-                <option value="tavily" ${config.searchProvider === "tavily" ? "selected" : ""}>Tavily</option>
-                <option value="jina" ${config.searchProvider === "jina" ? "selected" : ""}>Jina</option>
+                <option value="auto" data-hint="Anahtarın başındaki ek (tvly-, jina_) hangisi olduğunu gösterir" ${config.searchProvider === "auto" ? "selected" : ""}>Otomatik (anahtardan anla)</option>
+                <option value="tavily" data-hint="Arama için tasarlanmış, aylık ücretsiz kota" ${config.searchProvider === "tavily" ? "selected" : ""}>Tavily</option>
+                <option value="jina" data-hint="Arama yapar ve sayfaları okur" ${config.searchProvider === "jina" ? "selected" : ""}>Jina</option>
             </select>
         </label>
 
@@ -319,7 +319,7 @@ function renderChatPanel() {
 function selectOptions(options, current) {
 
     return options
-        .map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${label}</option>`)
+        .map(([value, label, hint]) => `<option value="${value}" ${hint ? `data-hint="${escapeAttr(hint)}"` : ""} ${current === value ? "selected" : ""}>${label}</option>`)
         .join("");
 }
 

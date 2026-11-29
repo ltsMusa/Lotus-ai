@@ -40,6 +40,8 @@ const APP_SHELL = [
     "./css/themes.css",
     "./js/api.js",
     "./js/app.js",
+    "./js/select.js",
+    "./js/selectPolicy.js",
     "./js/attachments.js",
     "./js/auth.js",
     "./js/authErrors.js",

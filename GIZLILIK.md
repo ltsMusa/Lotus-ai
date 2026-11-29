@@ -54,7 +54,20 @@ Dosya yalnızca cihazına (Android'de İndirilenler klasörüne) yazılır; Lotu
   dosyaya düz metin olarak yazılır; o dosyayı kimseyle paylaşma.
 - Geri yüklerken mevcut sohbetlerin ve notların hiçbiri silinmez ya da değiştirilmez: yalnızca bu cihazda olmayan sohbetler
   ve notlar eklenir. Tercihler (tema, kişiselleştirme vb.) yedekteki haline döner.
-  Yedekteki anahtar, yalnızca henüz anahtarı olmayan sağlayıcıya eklenir.
+  Yedekteki anahtarlar havuza eklenir; zaten olanlar tekrarlanmaz, hiçbiri silinmez.
+
+## Anahtar havuzu (birden fazla anahtar)
+
+Ayarlar → Yapay Zekâ → **Anahtar havuzu** ile bir sağlayıcı (Groq, Gemini, OpenAI, OpenRouter, Tavily, Jina) için istediğin
+kadar anahtar ekleyebilirsin; Lotus her istekte bu cihazın en az kullandığı, çalışan anahtarı seçer.
+
+- Ekstra anahtarlar **yalnızca bu cihazda** durur. Hesapta saklama (yukarıda) yalnızca her sağlayıcının **ana** anahtarını
+  taşır; ekstralar hesabına yazılmaz.
+- Lotus anahtarların yanında yalnızca küçük bir kullanım kaydı tutar (kaç istek, ne zamana kadar dinleniyor, kabul edildi mi).
+  Kayıt anahtarın kendisini içermez, yalnızca ondan türetilmiş kısa bir imza taşır.
+- Yapıştırdığın anahtarlar kendi sağlayıcılarına **ücretsiz bir "model listesi / kimlik" isteğiyle** denenir
+  (Groq, Gemini, OpenAI, OpenRouter); mesaj gitmez. Tavily ve Jina anahtarları ilk aramada denenir.
+- Yedek dosyasına yalnızca "API anahtarlarımı da ekle" işaretliyse girer (yukarıya bak).
 
 ## Cihazında kalanlar
 
@@ -71,7 +84,7 @@ bilgisi silinir.
 | Web araması açık | Tavily, Brave Search, Jina (ve haber/Vikipedi kaynakları) | Mesajından türetilen arama metni |
 | Görsel oluşturma (ücretsiz servis) | Pollinations | Görsel tarifin; adres (URL) içinde gider. Tarif, görsel stüdyosundaki "İngilizce tarife çevir" açıksa önce seçili yapay zekâ sağlayıcısıyla (Groq, Gemini…) İngilizceye çevrilip zenginleştirilir ve Pollinations'a o hali gider |
 | Görsel oluşturma (Gemini anahtarın varsa) | Google (`generativelanguage.googleapis.com`) | Görsel tarifin ve anahtarın. Gelen görsel sohbetin içinde saklanır: giriş yapmadıysan bu cihazda, yaptıysan hesabındaki sohbetle birlikte |
-| Anahtar sihirbazı | Groq (`api.groq.com`) veya Google (`generativelanguage.googleapis.com`) | Yalnızca anahtarı denemek için model listesi isteği; mesaj gitmez |
+| Anahtar sihirbazı, anahtar havuzu "Anahtarları dene" | Groq (`api.groq.com`), Google (`generativelanguage.googleapis.com`), OpenAI (`api.openai.com`) veya OpenRouter (`openrouter.ai`) | Yalnızca anahtarı denemek için model listesi / kimlik isteği; mesaj gitmez |
 | Sesle yazma / sesli okuma | Telefonun/tarayıcının konuşma servisi (cihaza göre Google dahil) | Ses |
 | İlk kez Lotus Mini indirirken | Hugging Face | Yalnızca model dosyası indirilir; mesajların gitmez |
 

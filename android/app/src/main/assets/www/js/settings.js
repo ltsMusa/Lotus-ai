@@ -27,6 +27,7 @@ import KeySync from "./keySync.js";
 import { openKeyWizard } from "./keyWizard.js";
 import { GEMINI_IMAGE_MODEL } from "./imagePolicy.js";
 import { createBackup, inspectBackup, applyRestore, restoreResultText, savedWhere } from "./dataTools.js";
+import { renderPoolSection, bindPoolSection } from "./keyPoolUI.js";
 import {
     PERSONALIZATION_LIMITS,
     STYLE_OPTIONS,
@@ -160,6 +161,7 @@ function renderAIPanel() {
             <label class="settings-field">
                 <span>API anahtarı ${key === "groq" ? "(isteğe bağlı)" : ""}</span>
                 <input type="password" data-provider-key="${key}" value="${escapeAttr(config.providers[key].apiKey)}" placeholder="${key === "groq" ? "boş bırakılırsa ortak Groq kullanılır" : "anahtarını yapıştır"}" autocomplete="off">
+                ${config.getProviderKeys(key).length > 1 ? `<small class="settings-field-hint">Ana anahtar. Havuzda ${config.getProviderKeys(key).length - 1} anahtar daha var (aşağıda “Anahtar havuzu”).</small>` : ""}
             </label>
 
             <label class="settings-field">
@@ -190,6 +192,8 @@ function renderAIPanel() {
         ${section("Sağlayıcılar", "Model adları zamanla değişir; “model bulunamadı” hatası alırsan güncel adı buraya yaz.")}
 
         ${providerFields}
+
+        ${renderPoolSection()}
 
         ${renderLocalSettings()}
 
@@ -589,7 +593,7 @@ function renderDataPanel() {
         ${section("Geri yükle", "Sohbetler ve notlar eklenir, mevcut olanlar silinmez; tercihlerin yedekteki haline döner.")}
 
         <p class="settings-note">
-            Aynı dosyayı iki kez yüklemek bir şeyi tekrarlamaz. Anahtarlar yalnızca henüz anahtarı olmayan sağlayıcıya eklenir.
+            Aynı dosyayı iki kez yüklemek bir şeyi tekrarlamaz. Yedekteki anahtarlar anahtar havuzuna eklenir (olanlar tekrarlanmaz).
         </p>
 
         <button id="settings-backup-restore" class="settings-inline-button" type="button">Yedekten geri yükle</button>
@@ -940,6 +944,8 @@ function bindPanelEvents(container, key) {
         });
 
         container.querySelector("#settings-keywizard-button")?.addEventListener("click", () => openKeyWizard());
+
+        bindPoolSection(container);
 
         // A key added by the wizard (or pulled from the account) shows up in the boxes right away.
         const showKeys = () => {

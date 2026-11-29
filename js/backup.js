@@ -17,7 +17,8 @@
  *     conversations: [{ id, title, created_at, updated_at, pinned, messages: [{ role, content, created_at }] }],
  *     memories:      [{ content, category, importance }],
  *     settings:      { personalization, theme, image, notifications, voice },
- *     keys:          { groq, gemini }          ← only when the user asked for it }
+ *     keys:          { groq: [..], gemini: [..], openai: [..], openrouter: [..], tavily: [..], jina: [..] }
+ *                                                ← only when the user asked for it (older files hold one text per provider)
  *
  * Restoring never overwrites: a chat that is already there (same id,
  * or same title and start time) is skipped, memory items already
@@ -26,7 +27,7 @@
  * ==========================================================
  */
 
-import { isWellFormed, WIZARD_PROVIDERS } from "./keyTools.js";
+import { POOL_PROVIDERS, classifyKey, uniqueKeys } from "./keyPoolPolicy.js";
 
 export const BACKUP_FORMAT = "lotus-ai-backup";
 export const BACKUP_VERSION = 1;
@@ -95,12 +96,34 @@ export function utf8ToBase64(text) {
 // ----------------------------------------------------------
 
 /**
+ * { provider: key | [keys] } → { provider: [keys] }: only known providers, only keys that really have that
+ * provider's shape (a Groq key filed under Gemini is dropped), no repeats. Older files hold one text per provider.
+ */
+function cleanKeys(raw) {
+
+    const clean = {};
+
+    if (!isObject(raw)) return clean;
+
+    for (const provider of Object.keys(POOL_PROVIDERS)) {
+
+        const value = raw[provider];
+
+        const list = uniqueKeys(Array.isArray(value) ? value : [value]).filter(key => classifyKey(key) === provider);
+
+        if (list.length) clean[provider] = list;
+    }
+
+    return clean;
+}
+
+/**
  * @param {object} input
  * @param {Array}  input.conversations  as stored: { id, title, created_at, updated_at, messages: [{ role, content, created_at }] }
  * @param {Set<string>|string[]} [input.pinnedIds]
  * @param {Array}  [input.memories]     [{ content, category, importance }]
  * @param {object} [input.settings]     { personalization, theme, image, notifications, voice }
- * @param {object} [input.keys]         { groq, gemini } — only used when includeKeys is true
+ * @param {object} [input.keys]         { provider: [keys] } — only used when includeKeys is true
  * @param {boolean} [input.includeKeys]
  */
 export function buildBackup({ conversations = [], pinnedIds = [], memories = [], settings = {}, keys = {}, includeKeys = false, now = new Date(), appVersion = "" } = {}) {
@@ -138,12 +161,7 @@ export function buildBackup({ conversations = [], pinnedIds = [], memories = [],
 
     if (includeKeys) {
 
-        const wanted = {};
-
-        for (const provider of WIZARD_PROVIDERS) {
-
-            if (isWellFormed(provider, keys[provider])) wanted[provider] = String(keys[provider]).trim();
-        }
+        const wanted = cleanKeys(keys);
 
         if (Object.keys(wanted).length) backup.keys = wanted;
     }
@@ -330,15 +348,7 @@ export function parseBackup(text, { now = new Date().toISOString() } = {}) {
 
     const settings = pickRestorableSettings(data.settings);
 
-    const keys = {};
-
-    if (isObject(data.keys)) {
-
-        for (const provider of WIZARD_PROVIDERS) {
-
-            if (isWellFormed(provider, data.keys[provider])) keys[provider] = String(data.keys[provider]).trim();
-        }
-    }
+    const keys = isObject(data.keys) ? cleanKeys(data.keys) : {};
 
     const backup = {
         format: BACKUP_FORMAT,

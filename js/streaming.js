@@ -9,7 +9,7 @@
  * ==========================================================
  */
 
-import { ProviderError, classifyHttpStatus } from "./providers/providerError.js";
+import { ProviderError, classifyHttpStatus, retryAfterMs } from "./providers/providerError.js";
 
 /**
  * POSTs to `url`, reads the response as SSE, and calls
@@ -85,15 +85,21 @@ export async function streamSSE(url, fetchOptions, onEvent, providerLabel = "Sa�
 
         let detail = "";
         let keysExhausted = false;
+        let bodyText = "";
 
         try {
 
-            const errorBody = await response.json();
+            bodyText = await response.text();
 
-            detail = errorBody?.error || "";
+            const errorBody = JSON.parse(bodyText);
+
+            // The Lotus server answers { error: "text" }; a provider answers { error: { message, … } } — keep the short text only.
+            detail = typeof errorBody?.error === "string" ? errorBody.error : "";
             keysExhausted = Boolean(errorBody?.keysExhausted);
 
         } catch { /* not JSON, ignore */ }
+
+        const wait = { retryAfterMs: retryAfterMs(response.headers) };
 
         // A dedicated code: every key in the server-side pool for this
         // provider is rate-limited right now — distinct from a plain
@@ -101,7 +107,7 @@ export async function streamSSE(url, fetchOptions, onEvent, providerLabel = "Sa�
         // pointless until the window resets, not just this one request.
         if (keysExhausted) {
 
-            throw new ProviderError(detail || `${providerLabel} için tüm anahtarlar limitte.`, "KEYS_EXHAUSTED");
+            throw new ProviderError(detail || `${providerLabel} için tüm anahtarlar limitte.`, "KEYS_EXHAUSTED", wait);
         }
 
         // The Lotus server answers 500 "<PROVIDER>_API_KEY ..." when it has no
@@ -109,9 +115,9 @@ export async function streamSSE(url, fetchOptions, onEvent, providerLabel = "Sa�
         // so the router parks the provider for a while instead of retrying it.
         const noServerKey = response.status >= 500 && /_API_KEY/.test(detail);
 
-        const code = noServerKey ? "NO_KEY" : classifyHttpStatus(response.status);
+        const code = noServerKey ? "NO_KEY" : classifyHttpStatus(response.status, bodyText);
 
-        throw new ProviderError(detail || `${providerLabel} hatası (${response.status})`, code);
+        throw new ProviderError(detail || `${providerLabel} hatası (${response.status})`, code, wait);
     }
 
     const reader = response.body.getReader();

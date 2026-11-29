@@ -125,6 +125,23 @@ export function testRequest(provider, key) {
         };
     }
 
+    // Free "who am I" calls: they spend no quota, so a pile of pasted keys can be checked at once.
+    if (provider === "openai") {
+
+        return {
+            url: "https://api.openai.com/v1/models",
+            init: { method: "GET", headers: { Authorization: `Bearer ${key}` } }
+        };
+    }
+
+    if (provider === "openrouter") {
+
+        return {
+            url: "https://openrouter.ai/api/v1/auth/key",
+            init: { method: "GET", headers: { Authorization: `Bearer ${key}` } }
+        };
+    }
+
     return null;
 }
 

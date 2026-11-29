@@ -3,24 +3,68 @@ console.log("groq.js yüklendi");
 import config from "../config.js";
 import { fetchWithTimeout } from "../utils.js";
 import { streamSSE, extractOpenAIDelta } from "../streaming.js";
-import { ProviderError, classifyHttpStatus } from "./providerError.js";
+import { ProviderError, errorFromResponse } from "./providerError.js";
+import { withKeyPool } from "../keyPool.js";
 
 export default class GroqProvider {
 
     async sendMessage({ history = [], systemPrompt = "" } = {}) {
 
-        const apiKey = config.providers.groq.apiKey;
+        return withKeyPool("groq", async apiKey => {
 
-        if (!apiKey) {
+            let response;
 
-            throw new ProviderError("Groq API anahtarı ayarlanmamış.", "NO_KEY");
-        }
+            try {
 
-        let response;
+                response = await fetchWithTimeout(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: config.providers.groq.model || "openai/gpt-oss-120b",
+                            messages: [
+                                { role: "system", content: systemPrompt },
+                                ...history
+                            ]
+                        })
+                    },
+                    15000
+                );
 
-        try {
+            } catch (error) {
 
-            response = await fetchWithTimeout(
+                if (error.code === "TIMEOUT") throw new ProviderError("Groq zaman aşımına uğradı.", "TIMEOUT");
+
+                throw new ProviderError("Groq bağlantısı başarısız.", "NETWORK");
+            }
+
+            if (!response.ok) throw await errorFromResponse(response, "Groq");
+
+            const data = await response.json();
+
+            const text = data?.choices?.[0]?.message?.content;
+
+            if (!text) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
+
+            return text;
+        });
+    }
+
+    /**
+     * Streaming variant — calls onToken(deltaText, fullTextSoFar) as
+     * chunks arrive and resolves with the full text at the end.
+     */
+    async sendMessageStream({ history = [], systemPrompt = "" } = {}, onToken, controller = null) {
+
+        return withKeyPool("groq", async apiKey => {
+
+            let fullText = "";
+
+            await streamSSE(
                 "https://api.groq.com/openai/v1/chat/completions",
                 {
                     method: "POST",
@@ -30,89 +74,33 @@ export default class GroqProvider {
                     },
                     body: JSON.stringify({
                         model: config.providers.groq.model || "openai/gpt-oss-120b",
+                        stream: true,
                         messages: [
                             { role: "system", content: systemPrompt },
                             ...history
                         ]
                     })
                 },
-                15000
+                json => {
+
+                    const delta = extractOpenAIDelta(json);
+
+                    if (delta) {
+
+                        fullText += delta;
+
+                        onToken?.(delta, fullText);
+                    }
+                },
+                "Groq",
+                60000,
+                controller
             );
 
-        } catch (error) {
+            if (!fullText) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
 
-            if (error.code === "TIMEOUT") throw new ProviderError("Groq zaman aşımına uğradı.", "TIMEOUT");
-
-            throw new ProviderError("Groq bağlantısı başarısız.", "NETWORK");
-        }
-
-        if (!response.ok) {
-
-            const code = classifyHttpStatus(response.status);
-
-            throw new ProviderError(`Groq hatası (${response.status})`, code);
-        }
-
-        const data = await response.json();
-
-        const text = data?.choices?.[0]?.message?.content;
-
-        if (!text) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
-
-        return text;
-    }
-
-    /**
-     * Streaming variant — calls onToken(deltaText, fullTextSoFar) as
-     * chunks arrive and resolves with the full text at the end.
-     */
-    async sendMessageStream({ history = [], systemPrompt = "" } = {}, onToken, controller = null) {
-
-        const apiKey = config.providers.groq.apiKey;
-
-        if (!apiKey) {
-
-            throw new ProviderError("Groq API anahtarı ayarlanmamış.", "NO_KEY");
-        }
-
-        let fullText = "";
-
-        await streamSSE(
-            "https://api.groq.com/openai/v1/chat/completions",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${apiKey}`
-                },
-                body: JSON.stringify({
-                    model: config.providers.groq.model || "openai/gpt-oss-120b",
-                    stream: true,
-                    messages: [
-                        { role: "system", content: systemPrompt },
-                        ...history
-                    ]
-                })
-            },
-            json => {
-
-                const delta = extractOpenAIDelta(json);
-
-                if (delta) {
-
-                    fullText += delta;
-
-                    onToken?.(delta, fullText);
-                }
-            },
-            "Groq",
-            60000,
-            controller
-        );
-
-        if (!fullText) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
-
-        return fullText;
+            return fullText;
+        });
     }
 
     /**
@@ -126,65 +114,63 @@ export default class GroqProvider {
      */
     async sendMessageWithImages({ history = [], systemPrompt = "", message = "", images = [] } = {}) {
 
-        const apiKey = config.providers.groq.apiKey;
+        return withKeyPool("groq", async apiKey => {
 
-        if (!apiKey) {
+            const visionModel = config.providers.groq.visionModel || "qwen/qwen3.8-27b";
 
-            throw new ProviderError("Groq API anahtarı ayarlanmamış.", "NO_KEY");
-        }
+            const userContent = [
+                { type: "text", text: message },
+                // Groq's vision models accept at most 3 images per request.
+                ...images.slice(0, 3).map(image => ({ type: "image_url", image_url: { url: image.dataUrl } }))
+            ];
 
-        const visionModel = config.providers.groq.visionModel || "qwen/qwen3.8-27b";
+            let response;
 
-        const userContent = [
-            { type: "text", text: message },
-            // Groq's vision models accept at most 3 images per request.
-            ...images.slice(0, 3).map(image => ({ type: "image_url", image_url: { url: image.dataUrl } }))
-        ];
+            try {
 
-        let response;
-
-        try {
-
-            response = await fetchWithTimeout(
-                "https://api.groq.com/openai/v1/chat/completions",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${apiKey}`
+                response = await fetchWithTimeout(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: visionModel,
+                            messages: [
+                                { role: "system", content: systemPrompt },
+                                ...history,
+                                { role: "user", content: userContent }
+                            ]
+                        })
                     },
-                    body: JSON.stringify({
-                        model: visionModel,
-                        messages: [
-                            { role: "system", content: systemPrompt },
-                            ...history,
-                            { role: "user", content: userContent }
-                        ]
-                    })
-                },
-                30000
-            );
+                    30000
+                );
 
-        } catch (error) {
+            } catch (error) {
 
-            if (error.code === "TIMEOUT") throw new ProviderError("Groq zaman aşımına uğradı.", "TIMEOUT");
+                if (error.code === "TIMEOUT") throw new ProviderError("Groq zaman aşımına uğradı.", "TIMEOUT");
 
-            throw new ProviderError("Groq bağlantısı başarısız.", "NETWORK");
-        }
+                throw new ProviderError("Groq bağlantısı başarısız.", "NETWORK");
+            }
 
-        if (!response.ok) {
+            if (!response.ok) {
 
-            const code = classifyHttpStatus(response.status);
+                const failure = await errorFromResponse(response, "Groq");
 
-            throw new ProviderError(`Groq hatası (${response.status}) — visionModel (${visionModel}) artık geçerli olmayabilir.`, code);
-        }
+                failure.message += ` — visionModel (${visionModel}) artık geçerli olmayabilir.`;
 
-        const data = await response.json();
+                throw failure;
+            }
 
-        const text = data?.choices?.[0]?.message?.content;
+            const data = await response.json();
 
-        if (!text) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
+            const text = data?.choices?.[0]?.message?.content;
 
-        return text;
+            if (!text) throw new ProviderError("Groq boş yanıt döndürdü.", "SERVER");
+
+            return text;
+        });
     }
 }

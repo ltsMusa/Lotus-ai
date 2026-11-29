@@ -503,7 +503,11 @@ public class MainActivity extends Activity {
 
     private static String safeMimeType(String mime) {
 
-        if ("application/json".equals(mime) || "text/markdown".equals(mime) || "text/plain".equals(mime)) return mime;
+        // Only types whose Android file extension matches (html, css, json, csv, svg, md, txt, zip):
+        // with any other type Android renames "main.py" to "main.py.txt". Everything else stays neutral.
+        if ("application/json".equals(mime) || "text/markdown".equals(mime) || "text/plain".equals(mime)
+            || "text/html".equals(mime) || "text/css".equals(mime) || "text/csv".equals(mime)
+            || "image/svg+xml".equals(mime) || "application/zip".equals(mime)) return mime;
 
         return "application/octet-stream";
     }
@@ -610,7 +614,7 @@ public class MainActivity extends Activity {
         }
 
         /**
-         * Saves a file the page made (a backup, an exported chat) into the phone's
+         * Saves a file the page made (a backup, an exported chat, a file Lotus wrote) into the phone's
          * Downloads folder. data is base64. Returns where it went — the file name
          * (Downloads) or a full path (Android 9 and older) — or "" when saving failed.
          */

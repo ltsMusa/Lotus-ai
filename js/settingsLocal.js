@@ -230,9 +230,9 @@ export function renderLocalSettings() {
         <label class="settings-field">
             <span>Mod</span>
             <select id="settings-route-mode">
-                <option value="auto" ${route === "auto" ? "selected" : ""}>Otomatik (önerilen)</option>
-                <option value="cloud" ${route === "cloud" ? "selected" : ""}>Yalnızca bulut sağlayıcılar</option>
-                <option value="local" ${route === "local" ? "selected" : ""}>Yalnızca cihazda (internetsiz)</option>
+                <option value="auto" data-hint="Bulut sağlayıcı, olmazsa cihazdaki model" ${route === "auto" ? "selected" : ""}>Otomatik (önerilen)</option>
+                <option value="cloud" data-hint="Mesajlar yalnızca internetteki sağlayıcılara gider" ${route === "cloud" ? "selected" : ""}>Yalnızca bulut sağlayıcılar</option>
+                <option value="local" data-hint="Her şey cihazda kalır, internet gerekmez" ${route === "local" ? "selected" : ""}>Yalnızca cihazda (internetsiz)</option>
             </select>
         </label>
 

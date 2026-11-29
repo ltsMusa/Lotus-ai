@@ -9,8 +9,12 @@
 
 import { showToast } from "./toast.js";
 import { isPackagedApp } from "./env.js";
+import { initSelects } from "./select.js";
 
 console.log("🌸 Lotus AI başlatılıyor...");
+
+// Every <select> gets Lotus' own glass menu instead of the phone's grey list (js/select.js).
+initSelects();
 
 // ----------------------------------------------------------
 // SPLASH

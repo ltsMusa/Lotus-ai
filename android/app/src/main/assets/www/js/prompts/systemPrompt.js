@@ -18,6 +18,7 @@
  */
 
 import { buildPersonalizationBlock } from "../personalization.js";
+import { isFileRequest } from "../fileDelivery.js";
 
 export const LOTUS_SYSTEM_PROMPT = `
 Sen Lotus'sun. Doğal, samimi, zeki ve günümüz Türkçesini rahatça kullanan bir yapay zekâ asistanısın.
@@ -112,6 +113,31 @@ Gereksiz kelimeleri çıkar. Soruyu doğrudan cevapla. Doğal konuş. Gerektiği
 // Older imports used this name.
 export const BASE_PROMPT = LOTUS_SYSTEM_PROMPT;
 
+/**
+ * Added only when the user's message asks for a file ("HTML dosyası yap", "zip olarak ver"):
+ * the app turns a named code block into a download card (js/markdown.js, js/fileCards.js), so
+ * Lotus must hand over files that way instead of answering "I cannot create files".
+ * Kept out of LOTUS_SYSTEM_PROMPT, which is the owner's text.
+ */
+export const FILE_DELIVERY_PROMPT = `
+DOSYA TESLİMİ
+
+Bu uygulama, cevabındaki kod bloklarını kullanıcıya indirilebilir dosya kartına çevirir (İndir, Önizle ve Kopyala düğmeleriyle).
+Yani kullanıcı dosya istediğinde dosya verebilirsin; "dosya oluşturamam" ya da "yalnızca kod verebilirim" deme.
+
+- Her dosyayı kendi kod bloğunda ver ve açılış satırına dosya adını yaz, örneğin: \`\`\`html file="index.html"
+- Dosyanın tam içeriğini koy. "..." ile kısaltma, "buraya ekle" gibi boşluk bırakma.
+- HTML istenirse CSS ve JavaScript'i aynı dosyaya göm (tek dosya); indirilince doğrudan açılıp çalışsın.
+- Birden fazla dosya gerekiyorsa her biri ayrı blokta olsun; kullanıcı hepsini tek ZIP olarak indirebilir.
+- Blokların dışına en fazla bir iki cümle yaz (ne yaptığın, nasıl açılacağı). Kodu bir daha anlatma.
+- Yalnızca metin tabanlı dosyalar üretebilirsin: HTML, CSS, JS, Python, JSON, CSV, SVG, Markdown, TXT gibi.
+  PDF, Word, Excel gibi ikili dosyaları üretemezsin; istenirse bunu söyle ve en yakın metin biçimini (HTML, CSV, Markdown) öner.
+`.trim();
+
+const FILE_DELIVERY_COMPACT =
+    ' Kullanıcı dosya isterse "dosya oluşturamam" deme: dosyanın tam içeriğini ```dil file="ad.uzantı" biçiminde ayrı bir kod bloğunda ver; ' +
+    "uygulama onu indirilebilir dosyaya çevirir. Blok dışına en fazla bir cümle yaz.";
+
 function todayText(now = new Date()) {
 
     return `${now.toLocaleDateString("tr-TR", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}, saat ${now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -126,7 +152,7 @@ function todayText(now = new Date()) {
  * quietly reasons from its training cutoff. With search results, it is told
  * plainly to trust them over its own (older) knowledge.
  */
-export function buildSystemPrompt({ memoryContext = "", searchContext = "", personalization = null } = {}) {
+export function buildSystemPrompt({ memoryContext = "", searchContext = "", personalization = null, userMessage = "" } = {}) {
 
     let prompt = `${LOTUS_SYSTEM_PROMPT}${buildPersonalizationBlock(personalization)}`;
 
@@ -153,6 +179,8 @@ kısaca an. Yalnızca aşağıdaki sonuçlarda geçen bağlantıları paylaş; l
 ${searchContext}`;
     }
 
+    if (isFileRequest(userMessage)) prompt += `\n\n${FILE_DELIVERY_PROMPT}`;
+
     if (memoryContext) {
 
         prompt += `
@@ -175,7 +203,7 @@ ${memoryContext}`;
  * the same persona and rules in condensed form, plus personalization, the
  * date, and trimmed memory / web context.
  */
-export function buildCompactSystemPrompt({ memoryContext = "", searchContext = "", personalization = null } = {}) {
+export function buildCompactSystemPrompt({ memoryContext = "", searchContext = "", personalization = null, userMessage = "" } = {}) {
 
     const clip = (text, max) => {
 
@@ -194,6 +222,8 @@ export function buildCompactSystemPrompt({ memoryContext = "", searchContext = "
         `Bugün: ${todayText()}.`;
 
     prompt += buildPersonalizationBlock(personalization, { compact: true });
+
+    if (isFileRequest(userMessage)) prompt += FILE_DELIVERY_COMPACT;
 
     if (memoryContext) prompt += `\n\nKullanıcı hakkında bilinenler:\n${clip(memoryContext, 800)}`;
 

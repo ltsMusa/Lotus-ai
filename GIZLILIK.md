@@ -69,6 +69,15 @@ kadar anahtar ekleyebilirsin; Lotus her istekte bu cihazın en az kullandığı,
   (Groq, Gemini, OpenAI, OpenRouter); mesaj gitmez. Tavily ve Jina anahtarları ilk aramada denenir.
 - Yedek dosyasına yalnızca "API anahtarlarımı da ekle" işaretliyse girer (yukarıya bak).
 
+## Dosya teslimi ve önizleme
+
+Lotus'tan "HTML dosyası yap" gibi bir şey istediğinde cevaptaki dosyalar **kart** olarak gelir: İndir, Önizle, Kopyala.
+
+- Dosyalar senin cihazında, cevabın metninden üretilir; hiçbir yere yüklenmez. Android'de **İndirilenler** klasörüne, tarayıcıda normal indirme olarak kaydedilir.
+- Mesajında dosya istediğinde modele yalnızca "dosyayı bu biçimde ver" diyen kısa bir talimat eklenir (başka bir veri eklenmez).
+- **Önizle**, sayfayı kendi kutusunda çalıştırır. Bu kutu yalıtılmıştır: modelin yazdığı sayfa Lotus'un verilerine, API anahtarlarına, sohbetlerine ve çerezlerine erişemez, uygulamayı başka yere yönlendiremez. (Sayfa kendi başına internete istek atabilir; yazılımı tanımadığın bir sayfayı çalıştırmadan önce koduna bakmak iyi bir alışkanlıktır.)
+- Birden fazla dosya olduğunda "Hepsini ZIP olarak indir" cihazında bir ZIP üretir.
+
 ## Cihazında kalanlar
 
 Ayarlar, tema, Kişiselleştirme (hitap, talimatlar), misafir sohbetleri ve — kendin girersen — yapay zekâ

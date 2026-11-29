@@ -14,6 +14,7 @@
 import { isPackagedApp } from "./env.js";
 import { hasNative, callNative } from "./nativeBridge.js";
 import { utf8ToBase64 } from "./backup.js";
+import { bytesToBase64 } from "./fileDelivery.js";
 
 export async function copyText(text) {
 
@@ -137,4 +138,68 @@ export async function saveTextFile(filename, text, mime = "text/markdown") {
     await copyText(text);
 
     return "copied";
+}
+
+/**
+ * Saves bytes (a ZIP) as a file. Same ways as saveTextFile — "native" (Android Downloads),
+ * "download", "share" — and "failed" when none works (a clipboard cannot hold a ZIP).
+ */
+export async function saveBytesFile(filename, bytes, mime = "application/octet-stream") {
+
+    if (hasNative("saveFile") && Number(callNative("bridgeVersion")) >= 3) {
+
+        const saved = callNative("saveFile", filename, mime, bytesToBase64(bytes));
+
+        if (typeof saved === "string" && saved) {
+
+            lastNativeSave = saved;
+
+            return "native";
+        }
+    }
+
+    const isWebView = /;\s*wv\)/.test(navigator.userAgent) || isPackagedApp();
+
+    if (!isWebView) {
+
+        try {
+
+            const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+
+            const link = document.createElement("a");
+
+            link.href = url;
+            link.download = filename;
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+            return "download";
+
+        } catch {
+
+            // fall through
+        }
+    }
+
+    try {
+
+        const file = new File([bytes], filename, { type: mime });
+
+        if (navigator.canShare?.({ files: [file] })) {
+
+            await navigator.share({ files: [file], title: filename });
+
+            return "share";
+        }
+
+    } catch (error) {
+
+        if (error?.name === "AbortError") return "share";
+    }
+
+    return "failed";
 }

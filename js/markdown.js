@@ -21,8 +21,10 @@
  * ==========================================================
  */
 
-import { escapeHtml } from "./utils.js";
+import { escapeHtml, icon } from "./utils.js";
 import { copyText } from "./clipboard.js";
+import { describeFile, formatSize, isWorthDownloading, isPreviewable } from "./fileDelivery.js";
+import { bindFileCards } from "./fileCards.js";
 
 const TRUSTED_IMAGE_HOSTS = ["image.pollinations.ai"];
 
@@ -523,6 +525,77 @@ function renderBlocks(escapedText) {
 // PUBLIC
 // ----------------------------------------------------------
 
+/** Code longer than this is shown without colouring (colouring a whole app per keystroke of the stream is slow). */
+const HIGHLIGHT_LIMIT = 40_000;
+
+const highlighted = (code, lang) => code.length > HIGHLIGHT_LIMIT ? esc(code) : highlightCode(code, lang);
+
+/**
+ * A code block the model gave a file name (```html file="index.html"): a card with
+ * Download / Preview / Copy, the code folded away. While the block is still being
+ * written there are no buttons yet, only the name and a live count.
+ */
+function renderFileCard(file, writing) {
+
+    const attributes = `data-name="${esc(file.name)}" data-lang="${esc(file.lang)}" data-state="${writing ? "writing" : "ready"}"`;
+
+    const sub = writing
+        ? `Yazılıyor… ${esc(formatSize(file.bytes))}`
+        : [file.label, formatSize(file.bytes), `${file.lines} satır`].map(esc).join(" · ");
+
+    const actions = writing ? "" : `
+        <div class="file-card-actions">
+            <button class="file-card-button primary" type="button" data-file-action="download">${icon("download")}<span>İndir</span></button>
+            ${file.previewable ? `<button class="file-card-button" type="button" data-file-action="preview">${icon("external")}<span>Önizle</span></button>` : ""}
+            <button class="file-card-button" type="button" data-file-action="copy">${icon("copy")}<span>Kopyala</span></button>
+        </div>`;
+
+    const tail = writing
+        ? `<pre class="file-card-tail" aria-hidden="true">${esc(file.code.split("\n").slice(-3).map(line => line.slice(0, 110)).join("\n"))}</pre>`
+        : `<details class="file-card-code"><summary>Kodu göster</summary><pre><code>${highlighted(file.code, file.lang)}</code></pre></details>`;
+
+    return `
+        <div class="file-card" ${attributes}>
+            <div class="file-card-head">
+                <span class="file-card-icon">${icon(file.previewable || file.lang === "html" ? "globe" : "file")}</span>
+                <span class="file-card-meta">
+                    <b class="file-card-name">${esc(file.name)}</b>
+                    <span class="file-card-sub">${sub}</span>
+                </span>
+            </div>
+            ${actions}
+            ${tail}
+        </div>
+    `;
+}
+
+function renderCodeBlock(info, code, writing) {
+
+    const file = describeFile(info, code);
+
+    if (file.explicit) return renderFileCard(file, writing);
+
+    const offer = !writing && isWorthDownloading(file.code, file.lang);
+
+    const buttons = offer
+        ? `${isPreviewable(file.name) || /<!doctype html|<html[\s>]/i.test(file.code) ? '<button class="code-copy-button code-action-button" type="button" data-file-action="preview">Önizle</button>' : ""}
+           <button class="code-copy-button code-action-button" type="button" data-file-action="download">İndir</button>`
+        : "";
+
+    return `
+        <div class="code-block" ${offer ? `data-name="${esc(file.name)}" data-lang="${esc(file.lang)}"` : ""}>
+            <div class="code-block-header">
+                <span>${esc(info.trim().split(/\s+/)[0] || "kod")}</span>
+                <div class="code-block-actions">
+                    ${buttons}
+                    <button class="code-copy-button" type="button">Kopyala</button>
+                </div>
+            </div>
+            <pre><code>${highlighted(file.code, file.lang)}</code></pre>
+        </div>
+    `;
+}
+
 export function renderMarkdown(rawText) {
 
     const segments = String(rawText ?? "").split(/```/g);
@@ -535,19 +608,38 @@ export function renderMarkdown(rawText) {
 
             const firstLineBreak = segment.indexOf("\n");
 
-            const lang = firstLineBreak === -1 ? "" : segment.slice(0, firstLineBreak).trim();
+            const info = firstLineBreak === -1 ? segment : segment.slice(0, firstLineBreak);
 
-            const code = (firstLineBreak === -1 ? segment : segment.slice(firstLineBreak + 1)).replace(/\n$/, "");
+            const code = (firstLineBreak === -1 ? "" : segment.slice(firstLineBreak + 1)).replace(/\n$/, "");
 
-            html += `
-                <div class="code-block">
-                    <div class="code-block-header">
-                        <span>${esc(lang || "kod")}</span>
-                        <button class="code-copy-button" type="button">Kopyala</button>
+            // The last piece of a text with an odd number of fences is a block that is still being written.
+            const writing = index === segments.length - 1 && segments.length % 2 === 0;
+
+            // ```one line``` (closed on the same line) is code without a language.
+            if (firstLineBreak === -1 && !writing) {
+
+                html += renderCodeBlock("", info, false);
+
+                return;
+            }
+
+            // The opening line is not finished yet ("html file=\"ind"): show it as a plain block until it is.
+            if (firstLineBreak === -1) {
+
+                html += `
+                    <div class="code-block">
+                        <div class="code-block-header">
+                            <span>${esc(info.trim().split(/\s+/)[0] || "kod")}</span>
+                            <div class="code-block-actions"><button class="code-copy-button" type="button">Kopyala</button></div>
+                        </div>
+                        <pre><code></code></pre>
                     </div>
-                    <pre><code>${highlightCode(code, lang)}</code></pre>
-                </div>
-            `;
+                `;
+
+                return;
+            }
+
+            html += renderCodeBlock(info, code, writing);
 
         } else if (segment.trim()) {
 
@@ -591,4 +683,7 @@ export function bindCodeCopyButtons(container) {
             }, 1600);
         });
     });
+
+    // Download / preview / ZIP of file cards and long code blocks.
+    bindFileCards(container);
 }

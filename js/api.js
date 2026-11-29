@@ -11,6 +11,14 @@ console.log("api.js yüklendi");
 
 import config from "./config.js";
 import { buildSystemPrompt, buildCompactSystemPrompt } from "./prompts/systemPrompt.js";
+
+/** The user's latest message in a history, as text ("" when it is not text). */
+function lastUserText(history) {
+
+    const last = [...(Array.isArray(history) ? history : [])].reverse().find(item => item?.role === "user");
+
+    return typeof last?.content === "string" ? last.content : "";
+}
 import { streamSSE, extractOpenAIDelta, extractGeminiDelta } from "./streaming.js";
 import { ProviderError, classifyHttpStatus } from "./providers/providerError.js";
 
@@ -317,7 +325,7 @@ export default class APIManager {
             let used = null;
 
             const text = await LocalAI.sendMessageStream(
-                { history, systemPrompt: buildCompactSystemPrompt({ memoryContext, searchContext, personalization: config.personalization }) },
+                { history, systemPrompt: buildCompactSystemPrompt({ memoryContext, searchContext, personalization: config.personalization, userMessage: lastUserText(history) }) },
                 onToken,
                 controller,
                 { onStatus, onModel: info => { used = info; } }
@@ -328,7 +336,7 @@ export default class APIManager {
 
         // Ollama: a real server, so the full prompt is fine.
         const text = await this.providers.ollama.sendMessageStream(
-            { history, systemPrompt: buildSystemPrompt({ memoryContext, searchContext: "", personalization: config.personalization }) },
+            { history, systemPrompt: buildSystemPrompt({ memoryContext, searchContext: "", personalization: config.personalization, userMessage: lastUserText(history) }) },
             onToken,
             controller
         );
@@ -422,7 +430,7 @@ export default class APIManager {
 
             const goThroughProxy = config.useBackendProxy && !hasPersonalKey;
 
-            const systemPrompt = buildSystemPrompt({ memoryContext, searchContext, personalization: config.personalization });
+            const systemPrompt = buildSystemPrompt({ memoryContext, searchContext, personalization: config.personalization, userMessage: message });
 
             try {
 
@@ -683,7 +691,7 @@ export default class APIManager {
             };
         }
 
-        const systemPrompt = buildSystemPrompt({ memoryContext, searchContext, personalization: config.personalization });
+        const systemPrompt = buildSystemPrompt({ memoryContext, searchContext, personalization: config.personalization, userMessage: message });
 
         const attemptedErrors = [];
 

@@ -565,3 +565,439 @@
     .ai-message .message-content h1 { font-size: 1.55em; }
     .ai-message .message-content h2 { font-size: 1.35em; }
 }
+
+
+/* ==========================================================
+   DOSYA KARTLARI (js/fileCards.js)
+   A code block with a file name is a file: name, size, İndir /
+   Önizle / Kopyala, and the code folded away under "Kodu göster".
+   ========================================================== */
+
+.code-block-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.file-card {
+    margin: 1em 0;
+
+    overflow: hidden;
+
+    border: 1px solid rgba(var(--accent-2-rgb), 0.28);
+    border-radius: 18px;
+
+    background:
+        linear-gradient(145deg, rgba(var(--accent-rgb), 0.13), rgba(var(--pink-rgb), 0.04) 60%),
+        var(--bg-raised);
+
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 28px rgba(var(--accent-rgb), 0.08);
+}
+
+.file-card:last-child {
+    margin-bottom: 0;
+}
+
+.file-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    padding: 14px 14px 10px;
+}
+
+.file-card-icon {
+    display: grid;
+    place-items: center;
+
+    flex: none;
+
+    width: 44px;
+    height: 44px;
+
+    color: #fff;
+
+    border-radius: 13px;
+
+    background: var(--grad);
+
+    box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.4);
+}
+
+.file-card-icon .ic {
+    width: 22px;
+    height: 22px;
+}
+
+.file-card[data-state="writing"] .file-card-icon {
+    animation: lotus-pulse 1.4s ease-in-out infinite;
+}
+
+.file-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    min-width: 0;
+}
+
+.file-card-name {
+    overflow: hidden;
+
+    color: var(--text);
+
+    font-size: 15px;
+    font-weight: 600;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-card-sub {
+    color: var(--muted);
+
+    font-size: 12.5px;
+}
+
+.file-card-actions,
+.file-zip-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 0 14px 14px;
+}
+
+.file-card-actions {
+    flex-wrap: nowrap;
+}
+
+.file-zip-bar {
+    flex-wrap: wrap;
+}
+
+.file-card-button {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+
+    min-width: 0;
+    min-height: 42px;
+
+    padding: 8px 10px;
+
+    white-space: nowrap;
+
+    color: var(--text-2);
+
+    font-size: 13.5px;
+    font-weight: 600;
+
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+
+    background: rgba(255, 255, 255, 0.05);
+
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.15s ease,
+        box-shadow 0.2s ease;
+}
+
+.file-card-button .ic {
+    width: 16px;
+    height: 16px;
+}
+
+.file-card-button:hover {
+    color: #fff;
+
+    border-color: var(--line-accent);
+
+    background: rgba(var(--accent-rgb), 0.22);
+}
+
+.file-card-button:active {
+    transform: scale(0.96);
+}
+
+.file-card-button:disabled {
+    opacity: 0.55;
+}
+
+.file-card-button.primary {
+    flex-grow: 1.4;
+
+    color: #fff;
+
+    border-color: transparent;
+
+    background: var(--grad);
+
+    box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.35);
+}
+
+.file-card-button.primary:hover {
+    background: var(--grad);
+
+    box-shadow: 0 8px 26px rgba(var(--accent-rgb), 0.5);
+}
+
+.file-card-button:focus-visible,
+.file-card-code summary:focus-visible {
+    outline: 2px solid rgba(var(--accent-2-rgb), 0.8);
+    outline-offset: 2px;
+}
+
+.file-card-code {
+    border-top: 1px solid var(--line);
+}
+
+.file-card-code summary {
+    padding: 11px 16px;
+
+    color: var(--accent-light);
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    list-style: none;
+}
+
+.file-card-code summary::-webkit-details-marker {
+    display: none;
+}
+
+.file-card-code summary::before {
+    content: "▸";
+
+    display: inline-block;
+
+    margin-right: 7px;
+
+    transition: transform 0.2s ease;
+}
+
+.file-card-code[open] summary::before {
+    transform: rotate(90deg);
+}
+
+.file-card-code[open] summary {
+    font-size: 0;
+}
+
+.file-card-code[open] summary::after {
+    content: "Kodu gizle";
+
+    font-size: 13px;
+}
+
+.file-card-code pre {
+    margin: 0;
+    padding: 14px 16px 16px;
+
+    max-height: 420px;
+    overflow: auto;
+
+    border-top: 1px solid var(--line);
+
+    background: rgba(var(--ink-rgb), 0.55);
+}
+
+.file-card-code pre code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+/* While the file is still being written: the last lines, fading in from the top. */
+.file-card-tail {
+    margin: 0;
+    padding: 4px 16px 14px;
+
+    overflow: hidden;
+
+    color: var(--muted);
+
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    white-space: pre;
+
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 70%);
+    mask-image: linear-gradient(to bottom, transparent, #000 70%);
+}
+
+.file-zip-bar {
+    justify-content: space-between;
+
+    margin-top: 12px;
+    padding: 10px 12px;
+
+    border: 1px solid rgba(var(--accent-2-rgb), 0.28);
+    border-radius: 16px;
+
+    background: var(--grad-soft);
+}
+
+.file-zip-count {
+    color: var(--text-2);
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.file-zip-bar .file-card-button {
+    flex: 0 1 auto;
+
+    padding: 8px 16px;
+}
+
+/* ---------- Önizleme penceresi ---------- */
+
+.file-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 3500;
+
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+
+    padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+
+    background: rgba(var(--ink-rgb), 0.78);
+
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+
+    animation: lotus-fade 0.2s ease both;
+}
+
+.file-preview-panel {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    max-width: 1100px;
+
+    overflow: hidden;
+
+    background: var(--bg-raised);
+}
+
+.file-preview-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 10px 12px;
+
+    border-bottom: 1px solid var(--line-accent);
+
+    background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--pink-rgb), 0.06));
+}
+
+.file-preview-title {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+
+    min-width: 0;
+
+    color: var(--text);
+
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.file-preview-title .ic {
+    flex: none;
+
+    width: 17px;
+    height: 17px;
+
+    color: var(--accent-light);
+}
+
+.file-preview-title span {
+    overflow: hidden;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-preview-button {
+    display: grid;
+    place-items: center;
+
+    flex: none;
+
+    width: 40px;
+    height: 40px;
+
+    color: var(--text-2);
+
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+
+    background: rgba(255, 255, 255, 0.05);
+
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.file-preview-button:hover,
+.file-preview-button:focus-visible {
+    color: #fff;
+
+    background: rgba(var(--accent-rgb), 0.28);
+}
+
+.file-preview-button .ic {
+    width: 18px;
+    height: 18px;
+}
+
+/* The page itself stays white: it was written for a white page. */
+.file-preview-frame {
+    flex: 1;
+
+    width: 100%;
+    min-height: 0;
+
+    border: 0;
+
+    background: #fff;
+}
+
+.file-preview-note {
+    margin: 0;
+    padding: 7px 14px;
+
+    color: var(--muted);
+
+    font-size: 11.5px;
+    text-align: center;
+
+    border-top: 1px solid var(--line);
+}
+
+@media (min-width: 900px) {
+
+    .file-preview {
+        padding: 4vh 3vw;
+    }
+
+    .file-preview-panel {
+        border: 1px solid var(--line-accent);
+        border-radius: 20px;
+
+        box-shadow: var(--shadow-3), 0 0 60px rgba(var(--accent-rgb), 0.18);
+    }
+}

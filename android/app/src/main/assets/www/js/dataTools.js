@@ -15,7 +15,7 @@ import Memory from "./memory.js";
 import config from "./config.js";
 import { saveTextFile, nativeSaveLocation } from "./clipboard.js";
 import { showToast } from "./toast.js";
-import { planPull } from "./keyTools.js";
+import { POOL_PROVIDERS, SEARCH_PROVIDERS, classifyKey } from "./keyPoolPolicy.js";
 import {
     buildBackup,
     parseBackup,
@@ -50,10 +50,20 @@ function writeTime(key, value = Date.now()) {
     try { localStorage.setItem(key, String(value)); } catch { /* storage unavailable */ }
 }
 
-const deviceKeys = () => ({
-    groq: String(config.providers.groq?.apiKey ?? "").trim(),
-    gemini: String(config.providers.gemini?.apiKey ?? "").trim()
-});
+/** Every key on this device, per provider ({ groq: [..], …, tavily: [..], jina: [..] }); search keys are told apart by their shape. */
+const deviceKeys = () => {
+
+    const keys = {};
+
+    for (const provider of Object.keys(POOL_PROVIDERS)) {
+
+        keys[provider] = SEARCH_PROVIDERS.includes(provider)
+            ? config.getSearchKeys().filter(key => classifyKey(key) === provider)
+            : config.getProviderKeys(provider);
+    }
+
+    return keys;
+};
 
 /** Where a saved file went, in words. */
 export function savedWhere(mode, filename) {
@@ -138,7 +148,11 @@ export async function inspectBackup(text) {
 
     const memoriesToAdd = parsed.backup.memories.length ? newMemories(await Memory.getMemories().catch(() => []), parsed.backup.memories) : [];
 
-    const keysToAdd = parsed.backup.keys ? planPull(deviceKeys(), parsed.backup.keys) : [];
+    // Keys from the file this device does not have yet: they join the pool, nothing is replaced.
+    const onDevice = deviceKeys();
+
+    const keysToAdd = Object.entries(parsed.backup.keys ?? {})
+        .flatMap(([provider, list]) => list.filter(key => !onDevice[provider]?.includes(key)).map(key => ({ provider, key })));
 
     const summary = describeRestore({
         stats: parsed.stats,
@@ -197,11 +211,13 @@ export async function applyRestore(inspected, { onProgress } = {}) {
         }
     }
 
-    for (const { provider, key } of keysToAdd) {
+    for (const provider of Object.keys(POOL_PROVIDERS)) {
 
-        config.setProviderKey(provider, key);
+        const keys = keysToAdd.filter(item => item.provider === provider).map(item => item.key);
 
-        result.keys++;
+        if (!keys.length) continue;
+
+        result.keys += SEARCH_PROVIDERS.includes(provider) ? config.addSearchKeys(keys) : config.addProviderKeys(provider, keys);
     }
 
     if (parsed.stats.hasSettings) {

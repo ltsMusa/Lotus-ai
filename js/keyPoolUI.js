@@ -293,7 +293,12 @@ export function bindPoolSection(container) {
 
         const names = Object.keys(added).filter(provider => added[provider]).map(provider => `${POOL_PROVIDERS[provider].label} ${added[provider]}`);
 
-        say(`${total ? `${total} anahtar eklendi (${names.join(", ")}).` : "Yeni anahtar eklenmedi."}${notes.length ? " " + notes.join("; ") + "." : ""}`);
+        // What was added stays on screen; the test progress and result are added after it.
+        const head = `${total ? `${total} anahtar eklendi (${names.join(", ")}).` : "Yeni anahtar eklenmedi."}${notes.length ? " " + notes.join("; ") + "." : ""}`;
+
+        const sayAfter = tail => say([head, tail].filter(Boolean).join(" "));
+
+        sayAfter("");
 
         refresh();
 
@@ -312,7 +317,7 @@ export function bindPoolSection(container) {
 
             budget -= keys.length;
 
-            const result = await testKeys(provider, keys, (done, all) => say(`${POOL_PROVIDERS[provider].label} anahtarları deneniyor… ${done}/${all}`));
+            const result = await testKeys(provider, keys, (done, all) => sayAfter(`${POOL_PROVIDERS[provider].label} anahtarları deneniyor… ${done}/${all}`));
 
             summaries.push(summaryOfTest(POOL_PROVIDERS[provider].label, result));
 
@@ -323,7 +328,7 @@ export function bindPoolSection(container) {
 
         if (summaries.length || lazy.length) {
 
-            say([...summaries, lazy.length ? `${lazy.map(provider => POOL_PROVIDERS[provider].label).join(" ve ")} anahtarları ilk aramada denenir.` : ""].filter(Boolean).join(" "));
+            sayAfter([...summaries, lazy.length ? `${lazy.map(provider => POOL_PROVIDERS[provider].label).join(" ve ")} anahtarları ilk aramada denenir.` : ""].filter(Boolean).join(" "));
         }
 
         if (total) showToast(`${total} anahtar havuza eklendi`, "success", 3500);

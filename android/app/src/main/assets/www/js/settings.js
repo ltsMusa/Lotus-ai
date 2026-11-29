@@ -593,7 +593,7 @@ function renderDataPanel() {
         ${section("Geri yükle", "Sohbetler ve notlar eklenir, mevcut olanlar silinmez; tercihlerin yedekteki haline döner.")}
 
         <p class="settings-note">
-            Aynı dosyayı iki kez yüklemek bir şeyi tekrarlamaz. Anahtarlar yalnızca henüz anahtarı olmayan sağlayıcıya eklenir.
+            Aynı dosyayı iki kez yüklemek bir şeyi tekrarlamaz. Yedekteki anahtarlar anahtar havuzuna eklenir (olanlar tekrarlanmaz).
         </p>
 
         <button id="settings-backup-restore" class="settings-inline-button" type="button">Yedekten geri yükle</button>

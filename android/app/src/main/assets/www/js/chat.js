@@ -27,6 +27,8 @@ import { showToast } from "./toast.js";
 import Notify from "./notify.js";
 import { openKeyWizard } from "./keyWizard.js";
 import { renderMarkdown, bindCodeCopyButtons } from "./markdown.js";
+import { toggleExportMenu } from "./messageExport.js";
+import { canExport } from "./docs/exportPolicy.js";
 
 class ChatManager {
 
@@ -602,6 +604,15 @@ class ChatManager {
         } else {
 
             addButton("Yeniden oluştur", "refresh", () => this.regenerateFrom(index));
+
+            // A real answer (not "Merhaba!") can be saved as a PDF / Word / Markdown file.
+            if (canExport(this.messages[index]?.content)) {
+
+                const exportButton = addButton("Dışa aktar", "download", () => toggleExportMenu(exportButton, () => this.messages[index]?.content ?? ""));
+
+                exportButton.setAttribute("aria-haspopup", "menu");
+                exportButton.setAttribute("aria-expanded", "false");
+            }
         }
 
         element.appendChild(actions);

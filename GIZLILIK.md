@@ -78,6 +78,15 @@ Lotus'tan "HTML dosyası yap" gibi bir şey istediğinde cevaptaki dosyalar **ka
 - **Önizle**, sayfayı kendi kutusunda çalıştırır. Bu kutu yalıtılmıştır: modelin yazdığı sayfa Lotus'un verilerine, API anahtarlarına, sohbetlerine ve çerezlerine erişemez, uygulamayı başka yere yönlendiremez. (Sayfa kendi başına internete istek atabilir; yazılımı tanımadığın bir sayfayı çalıştırmadan önce koduna bakmak iyi bir alışkanlıktır.)
 - Birden fazla dosya olduğunda "Hepsini ZIP olarak indir" cihazında bir ZIP üretir.
 
+### PDF, Word, Excel ve PowerPoint
+
+Lotus bu dört belge türünü de verebilir. Model belgeyi yalnızca **metin** olarak yazar (Markdown ya da tablo); gerçek `.pdf`, `.docx`, `.xlsx` ve `.pptx` dosyası **senin cihazında**, İndir'e bastığında üretilir. Hiçbir sunucuya ya da servise gönderilmez, internet gerekmez.
+
+- Cevabın altındaki **Dışa aktar** düğmesi o cevabı PDF, Word ya da Markdown olarak kaydeder; bu da aynı şekilde cihazında yapılır.
+- Belge önizlemesi hiçbir betik çalıştırmaz; yalnızca belgenin içeriğini gösterir.
+- Excel dosyalarında dışarıya bağlanan formüller (ör. `WEBSERVICE`, `HYPERLINK`, `IMPORTDATA`) formül olarak yazılmaz, düz metin kalır; Excel'de açtığında kendiliğinden bir yere istek atan hücre oluşmaz.
+- Belgelerde bağlantı olarak yalnızca `http(s)` ve `mailto` adresleri tıklanabilir olur.
+
 ## Cihazında kalanlar
 
 Ayarlar, tema, Kişiselleştirme (hitap, talimatlar), misafir sohbetleri ve — kendin girersen — yapay zekâ

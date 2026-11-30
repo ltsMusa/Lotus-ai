@@ -81,7 +81,7 @@ async function downloadDocument(name, source) {
     showToast(savedMessage(mode, name), mode === "failed" ? "error" : "success", 5000);
 }
 
-async function downloadFile(name, code) {
+export async function downloadFile(name, code) {
 
     if (documentKind(name)) return downloadDocument(name, code);
 

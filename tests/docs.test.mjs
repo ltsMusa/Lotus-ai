@@ -7,6 +7,7 @@ import { parseCsv, parseSheets, inferCell, normalizeFormula, isSafeFormula, shee
 import { encodeText, widthOf, columnWidths, buildPdf } from "../js/docs/pdfWriter.js";
 import { buildPptx, planSlides, fitSize } from "../js/docs/pptxWriter.js";
 import { buildDocument, describeDocument, previewHtml, kindOf, DOCUMENT_MIMES } from "../js/docs/documents.js";
+import { EXPORT_FORMATS, canExport, exportBaseName, exportFileName } from "../js/docs/exportPolicy.js";
 import { describeFile, documentKind, mimeForName, isFileRequest, hashText } from "../js/fileDelivery.js";
 
 // ----------------------------------------------------------
@@ -522,4 +523,30 @@ test("cards: a fingerprint tells two documents apart", () => {
     assert.notEqual(hashText("a"), hashText("b"));
     assert.notEqual(hashText("ab"), hashText("ba"));
     assert.equal(typeof hashText(""), "string");
+});
+
+// ----------------------------------------------------------
+// Export menu
+// ----------------------------------------------------------
+
+test("export: the menu offers PDF, Word and Markdown, and names the file after the answer's title", () => {
+
+    assert.deepEqual(EXPORT_FORMATS.map(format => format.key), ["pdf", "docx", "md"]);
+
+    assert.equal(exportFileName("# Tatil Planı: 3 Gün!\n\nİlk gün...", "pdf"), "tatil-plani-3-gun.pdf");
+    assert.equal(exportFileName("# Özet\n\nmetin", "docx"), "ozet.docx");
+    assert.equal(exportFileName("Tabii, işte kısa bir özet hazırladım.", "md"), "tabii-iste-kisa-bir-ozet-hazirladim.md");
+    assert.equal(exportFileName("", "pdf"), "lotus-yanit.pdf");
+    assert.equal(exportFileName("???", "md"), "lotus-yanit.md");
+    assert.equal(exportFileName("# x", "bilinmeyen"), "x.pdf");
+
+    assert.ok(exportBaseName("# " + "uzun başlık ".repeat(30)).length <= 40);
+});
+
+test("export: only a real answer gets the menu", () => {
+
+    assert.equal(canExport("Merhaba!"), false);
+    assert.equal(canExport(""), false);
+    assert.equal(canExport(null), false);
+    assert.equal(canExport("# Rapor\n\n" + "Bu bir cevap. ".repeat(10)), true);
 });

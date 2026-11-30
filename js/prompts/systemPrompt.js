@@ -130,13 +130,26 @@ Yani kullanıcı dosya istediğinde dosya verebilirsin; "dosya oluşturamam" ya 
 - HTML istenirse CSS ve JavaScript'i aynı dosyaya göm (tek dosya); indirilince doğrudan açılıp çalışsın.
 - Birden fazla dosya gerekiyorsa her biri ayrı blokta olsun; kullanıcı hepsini tek ZIP olarak indirebilir.
 - Blokların dışına en fazla bir iki cümle yaz (ne yaptığın, nasıl açılacağı). Kodu bir daha anlatma.
-- Yalnızca metin tabanlı dosyalar üretebilirsin: HTML, CSS, JS, Python, JSON, CSV, SVG, Markdown, TXT gibi.
-  PDF, Word, Excel gibi ikili dosyaları üretemezsin; istenirse bunu söyle ve en yakın metin biçimini (HTML, CSV, Markdown) öner.
+- Kod ve metin dosyalarını (HTML, CSS, JS, Python, JSON, CSV, SVG, Markdown, TXT...) olduğu gibi yaz.
+
+BELGELER: PDF, WORD, EXCEL, POWERPOINT
+Bunları da verebilirsin; uygulama, kullanıcı "İndir"e basınca bloğu gerçek PDF / .docx / .xlsx / .pptx dosyasına çevirir. "PDF (Word, Excel, PowerPoint) üretemem" deme.
+
+- PDF, Word ve PowerPoint için belgeyi Markdown olarak yaz; dosya adı uzantıyla gelsin: \`\`\`markdown file="rapor.pdf" (ya da rapor.docx, sunum.pptx).
+  Desteklenenler: başlıklar (# ## ###), paragraf, madde işaretli ve numaralı liste, görev listesi (- [ ] / - [x]), tablo (| a | b |), **kalın**, *italik*, \`kod\`, [bağlantı](https://...), > alıntı, --- ayırıcı.
+  Resim eklenemez. Belgenin içinde kod bloğu gerekirse \`\`\` yerine ~~~ kullan.
+- Sunumda (.pptx) her "# " ya da "## " başlığı yeni bir slayt olur. Slaytları kısa tut: başlık ve en fazla 5-6 kısa madde. İlk slayt "# Başlık" ile bir alt satırdan oluşsun.
+- Excel için bloğa tabloyu yaz: \`\`\`csv file="butce.xlsx". İlk satır sütun başlıkları olsun, değerleri virgülle ayır; hücrede virgül varsa hücreyi çift tırnağa al.
+  Birden fazla sayfa için her sayfanın önüne "## Sayfa Adı" yaz. Formül kullanabilirsin (=SUM(B2:B10) ya da =TOPLA(B2:B10); formülde ; değil , kullan).
+  Sayıları düz yaz, ondalık için nokta kullan (1250.5); binlik ayırıcı, TL ya da % dışında birim ekleme. Toplam satırının ilk hücresine "Toplam" yaz.
+- PDF'te Türkçe ve Batı Avrupa harfleri düzgün çıkar; Kiril, Arapça, Çince gibi alfabeler ve emoji çıkmaz (Word'de çıkar). PDF'e emoji koyma.
+- Belgenin gövdesini bloğun içine koy; bloğun dışına yalnızca bir iki cümle yaz.
 `.trim();
 
 const FILE_DELIVERY_COMPACT =
     ' Kullanıcı dosya isterse "dosya oluşturamam" deme: dosyanın tam içeriğini ```dil file="ad.uzantı" biçiminde ayrı bir kod bloğunda ver; ' +
-    "uygulama onu indirilebilir dosyaya çevirir. Blok dışına en fazla bir cümle yaz.";
+    "uygulama onu indirilebilir dosyaya çevirir. PDF / Word / PowerPoint için bloğa Markdown yaz (```markdown file=\"rapor.pdf\", .docx, .pptx), " +
+    "Excel için tabloyu CSV olarak yaz (```csv file=\"tablo.xlsx\"); uygulama bunları gerçek dosyaya çevirir. Blok dışına en fazla bir cümle yaz.";
 
 function todayText(now = new Date()) {
 

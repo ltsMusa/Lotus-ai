@@ -14,8 +14,10 @@
  *  • does a message ask for a file? (decides whether Lotus is told how to deliver one)
  *
  * js/markdown.js draws the cards, js/fileCards.js saves / previews them.
- * Only text files are made here: the model writes text, so HTML, CSS, JS,
- * Python, JSON, CSV, SVG, Markdown… — not PDF / Word / Excel.
+ * The model only writes text, so a file is always a text block. HTML, CSS, JS,
+ * Python, JSON, CSV, SVG, Markdown… are saved as they are. PDF / Word / Excel /
+ * PowerPoint are real binary files: their block holds Markdown (or a table) and
+ * js/docs/documents.js turns it into the file when the user taps "İndir".
  * ==========================================================
  */
 
@@ -65,7 +67,12 @@ const TYPES = [
     ["ini", ["ini", "cfg", "conf", "properties"], "Ayar", "ini"],
     ["gradle", ["gradle"], "Gradle", "gradle"],
     ["vue", ["vue"], "Vue", "vue"],
-    ["svelte", ["svelte"], "Svelte", "svelte"]
+    ["svelte", ["svelte"], "Svelte", "svelte"],
+    // Documents: the block holds Markdown / a table; the file is built when it is saved (js/docs/documents.js).
+    ["pdf", ["pdf"], "PDF belgesi", "pdf"],
+    ["docx", ["docx", "doc", "word"], "Word belgesi", "docx"],
+    ["xlsx", ["xlsx", "xls", "excel"], "Excel tablosu", "xlsx"],
+    ["pptx", ["pptx", "ppt", "powerpoint"], "PowerPoint sunumu", "pptx"]
 ];
 
 const BY_ALIAS = new Map();
@@ -91,8 +98,23 @@ const EXACT_MIME = {
     svg: "image/svg+xml",
     md: "text/markdown",
     txt: "text/plain",
-    zip: "application/zip"
+    zip: "application/zip",
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 };
+
+/** The four file types that are built from a text block rather than saved as written. */
+export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "xlsx", "pptx"];
+
+/** "pdf" | "docx" | "xlsx" | "pptx" when the name is one of them, else "". */
+export function documentKind(name) {
+
+    const ext = extensionOf(name);
+
+    return DOCUMENT_EXTENSIONS.includes(ext) ? ext : "";
+}
 
 export function extensionOf(name) {
 
@@ -169,6 +191,8 @@ export function withExtension(name, lang) {
 export function guessFileName(lang, code = "") {
 
     const info = languageInfo(lang);
+
+    if (info && DOCUMENT_EXTENSIONS.includes(info.key)) return `${{ pdf: "belge", docx: "belge", xlsx: "tablo", pptx: "sunum" }[info.key]}.${info.key}`;
 
     const text = String(code ?? "");
 
@@ -311,6 +335,22 @@ export function formatSize(bytes) {
     return `${fixed(value / (1024 * 1024))} MB`;
 }
 
+/** A short fingerprint of a text (FNV-1a, base 36): tells two file cards apart without keeping the text. */
+export function hashText(text) {
+
+    const value = String(text ?? "");
+
+    let hash = 0x811c9dc5;
+
+    for (let index = 0; index < value.length; index++) {
+
+        hash ^= value.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+
+    return `${hash.toString(36)}${value.length.toString(36)}`;
+}
+
 export const countLines = text => (String(text ?? "") ? String(text).replace(/\n$/, "").split("\n").length : 0);
 
 export const isPreviewable = name => ["html", "htm", "svg"].includes(extensionOf(name));
@@ -346,7 +386,10 @@ export function describeFile(info, body) {
 
     const name = named || guessFileName(lang, code);
 
-    const type = languageInfo(lang) ?? languageInfo(extensionOf(name));
+    // "```markdown file=rapor.pdf": the name's extension says what the file is, not the code's language.
+    const kind = documentKind(name);
+
+    const type = kind ? languageInfo(kind) : (languageInfo(lang) ?? languageInfo(extensionOf(name)));
 
     return {
         name,
@@ -357,7 +400,8 @@ export function describeFile(info, body) {
         code,
         bytes: byteLength(code),
         lines: countLines(code),
-        previewable: isPreviewable(name)
+        previewable: isPreviewable(name) || Boolean(kind),
+        document: kind
     };
 }
 
@@ -388,7 +432,9 @@ export function uniqueNames(names) {
 // Does the message ask for a file?
 // ----------------------------------------------------------
 
-const FILE_EXTENSIONS = "html|htm|css|js|json|csv|txt|md|py|java|kt|xml|sql|svg|zip|yml|yaml|sh|bat|php|cs|cpp|go|rs|ts";
+const FILE_EXTENSIONS = "html|htm|css|js|json|csv|txt|md|py|java|kt|xml|sql|svg|zip|yml|yaml|sh|bat|php|cs|cpp|go|rs|ts|pdf|docx|doc|xlsx|xls|pptx|ppt";
+
+const MAKE = "(?:yap\\w*|olu[sş]tur\\w*|haz[ıi]rla\\w*|ver\\w*|[cç][ıi]kar\\w*|yaz\\w*|[uü]ret\\w*|kaydet\\w*|g[oö]nder\\w*|olsun|olarak|indir\\w*|d[oö]n[uü][sş]t[uü]r\\w*|[cç]evir\\w*)";
 
 const ASKS = [
     // "dosya", "indirilebilir", "zip" with something to make or give
@@ -397,8 +443,12 @@ const ASKS = [
     // "html yap", "python dosyası", ".py yaz"
     new RegExp(`\\b(?:${FILE_EXTENSIONS})\\b\\s*(?:dosya\\w*|sayfa\\w*|belge\\w*)?\\s*(?:yap\\w*|olu[sş]tur\\w*|haz[ıi]rla\\w*|ver\\w*|yaz\\w*|[uü]ret\\w*|olarak)`, "i"),
     new RegExp(`\\.(?:${FILE_EXTENSIONS})\\b`, "i"),
+    // documents: "pdf yap", "excel tablosu hazırla", "word belgesi", "sunum hazırla", "pdf olarak ver"
+    new RegExp(`\\b(?:pdf|word|excel|powerpoint|power point|docx|xlsx|pptx)\\b[^.?!\\n]{0,40}\\b${MAKE}\\b`, "i"),
+    new RegExp(`\\b(?:sunum|slayt|slide|rapor|dilek[cç]e|[öo]zge[cç]mi[sş]|cv|fatura|teklif|s[öo]zle[sş]me|b[uü]t[cç]e\\s+tablosu|tablo)\\w*\\b[^.?!\\n]{0,30}\\b(?:pdf|word|excel|powerpoint|docx|xlsx|pptx)\\b`, "i"),
+    new RegExp(`\\b(?:bir\\s+)?(?:sunum|slayt\\w*|powerpoint|excel\\s+tablo\\w*|word\\s+belge\\w*|pdf\\s+belge\\w*)\\s*(?:yap(?:ar|sana|abilir)?|olu[sş]tur\\w*|haz[ıi]rla\\w*|ver\\w*|[uü]ret\\w*|olsun)\\b`, "i"),
     // English
-    /\b(?:download\w*|downloadable|make|create|generate|give me|write)\b[^.?!\n]{0,30}\b(?:file|\.?html|zip)\b/i,
+    /\b(?:download\w*|downloadable|make|create|generate|give me|write)\b[^.?!\n]{0,30}\b(?:file|\.?html|zip|pdf|docx?|xlsx?|pptx?|word|excel|powerpoint|spreadsheet|slides?|presentation)\b/i,
     /\b(?:html|css|json|csv|svg)\s+file\b/i
 ];
 

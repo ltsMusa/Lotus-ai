@@ -7,6 +7,7 @@
  *
  *   İndir     → saves the file (Android: the phone's Downloads folder; browser: a download)
  *   Önizle    → runs an HTML / SVG page in a window of its own
+ *               (a PDF / Word / Excel / PowerPoint card shows what the file holds, with no script at all)
  *   Kopyala   → the code to the clipboard
  *   ZIP       → a message with 2+ files gets "Hepsini ZIP olarak indir"
  *
@@ -21,7 +22,7 @@
 
 import { copyText, saveTextFile, saveBytesFile, nativeSaveLocation } from "./clipboard.js";
 import { showToast } from "./toast.js";
-import { buildZip, formatSize, byteLength, FILE_LIMITS, mimeForName, isPreviewable } from "./fileDelivery.js";
+import { buildZip, formatSize, byteLength, FILE_LIMITS, mimeForName, isPreviewable, documentKind } from "./fileDelivery.js";
 import { icon, escapeHtml } from "./utils.js";
 
 const bound = new WeakSet();
@@ -53,7 +54,36 @@ function readHolder(holder) {
     };
 }
 
-async function downloadFile(name, code) {
+/** The document engine is loaded the first time a PDF / Word / Excel / PowerPoint card needs it. */
+const loadDocuments = () => import("./docs/documents.js");
+
+async function downloadDocument(name, source) {
+
+    let built;
+
+    try {
+
+        const { buildDocument } = await loadDocuments();
+
+        built = buildDocument(name, source);
+
+    } catch (error) {
+
+        console.warn("Document could not be built:", error);
+
+        showToast(`${name} hazırlanamadı. Kaynağı kopyalayıp kendin kaydedebilirsin.`, "error", 6000);
+
+        return;
+    }
+
+    const mode = await saveBytesFile(name, built.bytes, built.mime);
+
+    showToast(savedMessage(mode, name), mode === "failed" ? "error" : "success", 5000);
+}
+
+export async function downloadFile(name, code) {
+
+    if (documentKind(name)) return downloadDocument(name, code);
 
     const mode = await saveTextFile(name, code, mimeForName(name));
 
@@ -64,7 +94,23 @@ async function downloadZip(content) {
 
     const cards = [...content.querySelectorAll('.file-card[data-state="ready"]')].slice(0, FILE_LIMITS.files);
 
-    const files = cards.map(card => ({ name: card.dataset.name, text: readHolder(card).code }));
+    const documents = cards.some(card => documentKind(card.dataset.name)) ? await loadDocuments().catch(() => null) : null;
+
+    const files = cards.map(card => {
+
+        const { name, code } = readHolder(card);
+
+        if (!documents || !documentKind(name)) return { name, text: code };
+
+        try {
+
+            return { name, data: documents.buildDocument(name, code).bytes };
+
+        } catch {
+
+            return { name: `${name}.md`, text: code };
+        }
+    });
 
     const bytes = buildZip(files);
 
@@ -175,6 +221,67 @@ export function bindFileCards(root) {
     const contents = root.matches?.(".message-content") ? [root] : [...root.querySelectorAll(".message-content")];
 
     contents.forEach(syncZipBar);
+
+    contents.forEach(syncDocumentInfo);
+}
+
+// ----------------------------------------------------------
+// Pages / slides / size of a document card (the real file is built once, in the background)
+// ----------------------------------------------------------
+
+const documentInfo = new Map();
+
+const documentPending = new Set();
+
+function showDocumentInfo(card, info) {
+
+    const sub = card.querySelector(".file-card-sub");
+
+    if (sub && info) sub.textContent = [card.dataset.label, info].filter(Boolean).join(" · ");
+}
+
+function syncDocumentInfo(content) {
+
+    content.querySelectorAll('.file-card[data-state="ready"][data-document]').forEach(card => {
+
+        const key = card.dataset.key;
+
+        if (!key) return;
+
+        if (documentInfo.has(key)) { showDocumentInfo(card, documentInfo.get(key)); return; }
+
+        if (documentPending.has(key)) return;
+
+        documentPending.add(key);
+
+        const { name, code } = readHolder(card);
+
+        setTimeout(async () => {
+
+            let info = "";
+
+            try {
+
+                const { describeDocument } = await loadDocuments();
+
+                info = describeDocument(name, code);
+
+            } catch {
+
+                info = "";
+            }
+
+            documentPending.delete(key);
+
+            documentInfo.set(key, info);
+
+            if (documentInfo.size > 40) documentInfo.delete(documentInfo.keys().next().value);
+
+            // The message may have been redrawn meanwhile: update whichever cards carry this key now.
+            document.querySelectorAll(".file-card[data-document]").forEach(other => { if (other.dataset.key === key) showDocumentInfo(other, info); });
+
+        }, 60);
+    });
 }
 
 // ----------------------------------------------------------
@@ -221,7 +328,9 @@ export function openPreview(name, text) {
 
     closePreview();
 
-    if (!isPreviewable(name) && !/<!doctype html|<html[\s>]/i.test(text)) {
+    const isDocument = Boolean(documentKind(name));
+
+    if (!isDocument && !isPreviewable(name) && !/<!doctype html|<html[\s>]/i.test(text)) {
 
         showToast("Bu dosya önizlenemez.", "info");
 
@@ -245,22 +354,35 @@ export function openPreview(name, text) {
     overlay.innerHTML = `
         <div class="file-preview-panel">
             <div class="file-preview-bar">
-                <span class="file-preview-title">${icon("globe")}<span>${escapeHtml(name)}</span></span>
-                <button class="file-preview-button" type="button" data-preview="restart" aria-label="Yeniden başlat" title="Yeniden başlat">${icon("refresh")}</button>
+                <span class="file-preview-title">${icon(isDocument ? "file" : "globe")}<span>${escapeHtml(name)}</span></span>
+                ${isDocument ? "" : `<button class="file-preview-button" type="button" data-preview="restart" aria-label="Yeniden başlat" title="Yeniden başlat">${icon("refresh")}</button>`}
                 <button class="file-preview-button" type="button" data-preview="download" aria-label="İndir" title="İndir">${icon("download")}</button>
                 <button class="file-preview-button" type="button" data-preview="close" aria-label="Kapat" title="Kapat">${icon("x")}</button>
             </div>
             <iframe class="file-preview-frame" title="${escapeHtml(name)}" referrerpolicy="no-referrer"
-                sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe>
-            <p class="file-preview-note">Önizleme yalıtılmış çalışır: sayfa Lotus'un verilerine, anahtarlarına ve sohbetlerine erişemez.</p>
+                sandbox="${isDocument ? "" : "allow-scripts allow-forms allow-modals allow-popups"}"></iframe>
+            <p class="file-preview-note">${isDocument
+                ? "Bu, belgenin içeriğinin önizlemesi. İndirdiğin dosyada düzen Word, Excel, PowerPoint ya da PDF okuyucunda biraz farklı görünebilir."
+                : "Önizleme yalıtılmış çalışır: sayfa Lotus'un verilerine, anahtarlarına ve sohbetlerine erişemez."}</p>
         </div>
     `;
 
     const frame = overlay.querySelector("iframe");
 
-    const doc = previewDocument(name, text);
+    // A document's page is built by the document engine (loaded on demand); a web page is shown as written.
+    const doc = isDocument
+        ? loadDocuments().then(({ previewHtml }) => previewHtml(name, text))
+        : Promise.resolve(previewDocument(name, text));
 
-    const run = () => { frame.srcdoc = doc; };
+    const run = () => {
+
+        doc.then(html => { if (preview?.overlay === overlay) frame.srcdoc = html; }).catch(() => {
+
+            showToast("Önizleme hazırlanamadı.", "error");
+
+            closePreview();
+        });
+    };
 
     overlay.addEventListener("click", async event => {
 

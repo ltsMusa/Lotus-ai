@@ -23,7 +23,7 @@
 
 import { escapeHtml, icon } from "./utils.js";
 import { copyText } from "./clipboard.js";
-import { describeFile, formatSize, isWorthDownloading, isPreviewable } from "./fileDelivery.js";
+import { describeFile, formatSize, isWorthDownloading, isPreviewable, hashText } from "./fileDelivery.js";
 import { bindFileCards } from "./fileCards.js";
 
 const TRUSTED_IMAGE_HOSTS = ["image.pollinations.ai"];
@@ -535,13 +535,32 @@ const highlighted = (code, lang) => code.length > HIGHLIGHT_LIMIT ? esc(code) : 
  * Download / Preview / Copy, the code folded away. While the block is still being
  * written there are no buttons yet, only the name and a live count.
  */
+/** What a document card says before the file is built (the real pages / size replace it a moment later). */
+function documentSub(file) {
+
+    const text = file.code.trim();
+
+    if (file.document === "xlsx") return `${Math.max(0, countRows(text))} satır`;
+
+    return `${text ? text.split(/\s+/).length : 0} kelime`;
+}
+
+const countRows = text => (text ? text.split("\n").filter(line => line.trim() && !/^[\s|:+-]+$/.test(line)).length : 0);
+
+const DOCUMENT_ICONS = { pdf: "file", docx: "file", xlsx: "sheet", pptx: "slides" };
+
 function renderFileCard(file, writing) {
 
-    const attributes = `data-name="${esc(file.name)}" data-lang="${esc(file.lang)}" data-state="${writing ? "writing" : "ready"}"`;
+    const isDocument = Boolean(file.document);
+
+    const attributes = `data-name="${esc(file.name)}" data-lang="${esc(file.lang)}" data-state="${writing ? "writing" : "ready"}"`
+        + (isDocument ? ` data-document="${esc(file.document)}" data-label="${esc(file.label)}" data-key="${esc(hashText(`${file.name}\u0000${file.code}`))}"` : "");
 
     const sub = writing
-        ? `Yazılıyor… ${esc(formatSize(file.bytes))}`
-        : [file.label, formatSize(file.bytes), `${file.lines} satır`].map(esc).join(" · ");
+        ? `${isDocument ? "Hazırlanıyor" : "Yazılıyor"}… ${esc(formatSize(file.bytes))}`
+        : isDocument
+            ? [file.label, documentSub(file)].map(esc).join(" · ")
+            : [file.label, formatSize(file.bytes), `${file.lines} satır`].map(esc).join(" · ");
 
     const actions = writing ? "" : `
         <div class="file-card-actions">
@@ -552,12 +571,14 @@ function renderFileCard(file, writing) {
 
     const tail = writing
         ? `<pre class="file-card-tail" aria-hidden="true">${esc(file.code.split("\n").slice(-3).map(line => line.slice(0, 110)).join("\n"))}</pre>`
-        : `<details class="file-card-code"><summary>Kodu göster</summary><pre><code>${highlighted(file.code, file.lang)}</code></pre></details>`;
+        : `<details class="file-card-code"><summary>${isDocument ? "Kaynağı göster" : "Kodu göster"}</summary><pre><code>${highlighted(file.code, file.lang)}</code></pre></details>`;
+
+    const symbol = isDocument ? (DOCUMENT_ICONS[file.document] || "file") : (file.previewable || file.lang === "html" ? "globe" : "file");
 
     return `
         <div class="file-card" ${attributes}>
             <div class="file-card-head">
-                <span class="file-card-icon">${icon(file.previewable || file.lang === "html" ? "globe" : "file")}</span>
+                <span class="file-card-icon">${icon(symbol)}</span>
                 <span class="file-card-meta">
                     <b class="file-card-name">${esc(file.name)}</b>
                     <span class="file-card-sub">${sub}</span>

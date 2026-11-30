@@ -503,11 +503,16 @@ public class MainActivity extends Activity {
 
     private static String safeMimeType(String mime) {
 
-        // Only types whose Android file extension matches (html, css, json, csv, svg, md, txt, zip):
-        // with any other type Android renames "main.py" to "main.py.txt". Everything else stays neutral.
+        // Only types whose Android file extension matches (html, css, json, csv, svg, md, txt, zip and the
+        // documents pdf, docx, xlsx, pptx): with any other type Android renames "main.py" to "main.py.txt".
+        // Everything else stays neutral.
         if ("application/json".equals(mime) || "text/markdown".equals(mime) || "text/plain".equals(mime)
             || "text/html".equals(mime) || "text/css".equals(mime) || "text/csv".equals(mime)
-            || "image/svg+xml".equals(mime) || "application/zip".equals(mime)) return mime;
+            || "image/svg+xml".equals(mime) || "application/zip".equals(mime)
+            || "application/pdf".equals(mime)
+            || "application/vnd.openxmlformats-officedocument.wordprocessingml.document".equals(mime)
+            || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".equals(mime)
+            || "application/vnd.openxmlformats-officedocument.presentationml.presentation".equals(mime)) return mime;
 
         return "application/octet-stream";
     }

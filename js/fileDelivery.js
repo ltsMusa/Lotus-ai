@@ -454,13 +454,16 @@ function dosDateTime(date) {
 /**
  * A .zip made of text files.
  * @param {{ name: string, text?: string, data?: Uint8Array }[]} files
+ * @param {Date} [now]
+ * @param {{ paths?: boolean }} [options]  paths: keep the names as they are (folders included), for Office files
  * @returns {Uint8Array}
  */
-export function buildZip(files, now = new Date()) {
+export function buildZip(files, now = new Date(), { paths = false } = {}) {
 
     const stamp = dosDateTime(now);
 
-    const names = uniqueNames(files.map(file => sanitizeFileName(file.name) || "dosya.txt"));
+    // `paths`: the names are parts of a document (word/document.xml) and are kept exactly as given.
+    const names = paths ? files.map(file => String(file.name)) : uniqueNames(files.map(file => sanitizeFileName(file.name) || "dosya.txt"));
 
     const encoder = new TextEncoder();
 

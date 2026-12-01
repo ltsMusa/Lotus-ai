@@ -11,6 +11,8 @@
  *                     a link is fetched and read, or pasted text
  *                     is summarised
  *  - Dosya Analiz   → opens the real file picker (js/attachments.js)
+ *  - Belge Hazırla  → the "/" menu on its Belge group (PDF, Word, Excel, PowerPoint)
+ *  - Şablonlar      → the "/" prompt templates menu (js/slashMenu.js)
  * ==========================================================
  */
 
@@ -19,6 +21,7 @@ import { openTools } from "./tools.js";
 import { showToast } from "./toast.js";
 import { openImageStudio } from "./imageStudio.js";
 import { IMAGE_PREFIX } from "./imagePolicy.js";
+import { openSlashMenu } from "./slashMenu.js";
 
 document.addEventListener("DOMContentLoaded", () => {
 
@@ -33,6 +36,10 @@ document.addEventListener("DOMContentLoaded", () => {
         input.focus();
         input.dispatchEvent(new Event("input", { bubbles: true }));
     };
+
+    document.getElementById("quick-docs")?.addEventListener("click", () => openSlashMenu("/belge"));
+
+    document.getElementById("quick-templates")?.addEventListener("click", () => openSlashMenu("/"));
 
     document.getElementById("quick-code")?.addEventListener("click", () => {
         setPrompt("Birlikte kod yazalım. Ne geliştirmek istiyorsun?");

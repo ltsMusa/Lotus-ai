@@ -9,7 +9,7 @@
  *    CSS can light the send button only when there is something
  *    to send, and keep the buttons bottom-aligned on long text
  *  - time-of-day greeting on the welcome screen
- *  - "/" jumps to the message box from anywhere
+ *  - "/" jumps to the message box from anywhere (and opens the templates menu)
  * ==========================================================
  */
 
@@ -104,6 +104,14 @@ function init() {
         event.preventDefault();
 
         input.focus();
+
+        // An empty box gets the "/" itself, which opens the prompt templates menu (js/slashMenu.js).
+        if (!input.value) {
+
+            input.value = "/";
+
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
     });
 }
 

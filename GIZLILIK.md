@@ -89,8 +89,9 @@ Lotus bu dört belge türünü de verebilir. Model belgeyi yalnızca **metin** o
 
 ## Cihazında kalanlar
 
-Ayarlar, tema, Kişiselleştirme (hitap, talimatlar), misafir sohbetleri ve — kendin girersen — yapay zekâ
-sağlayıcı anahtarların tarayıcının/uygulamanın yerel depolamasında durur. Çıkış yapınca hesabına ait oturum
+Ayarlar, tema, Kişiselleştirme (hitap, talimatlar), mesaj kutusundaki "/" menüsüne kendin eklediğin şablonlar,
+misafir sohbetleri ve — kendin girersen — yapay zekâ sağlayıcı anahtarların tarayıcının/uygulamanın yerel
+depolamasında durur. Çıkış yapınca hesabına ait oturum
 bilgisi silinir.
 
 ## Verilerin başkalarına gittiği yerler

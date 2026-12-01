@@ -389,6 +389,297 @@
 
 
 /* ==========================================================
+   SLASH MENU  ("/" in the message box → prompt templates)
+   ========================================================== */
+
+.slash-menu {
+    position: fixed;
+    z-index: 2900;
+
+    display: flex;
+    flex-direction: column;
+
+    box-sizing: border-box;
+
+    border: 1px solid var(--line-accent);
+    border-radius: 20px;
+
+    background: rgba(var(--surface-2-rgb), 0.97);
+
+    box-shadow: var(--shadow-3), 0 0 40px rgba(var(--accent-rgb), 0.16);
+
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+
+    overflow: hidden;
+
+    transform-origin: bottom center;
+
+    animation: lotus-pop 0.24s var(--ease-spring) both;
+}
+
+.slash-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    padding: 6px;
+
+    -webkit-overflow-scrolling: touch;
+}
+
+.slash-group {
+    padding: 10px 12px 4px;
+
+    color: var(--muted);
+
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.slash-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    min-height: 52px;
+
+    padding: 8px 10px 8px 12px;
+
+    border-radius: 12px;
+
+    cursor: pointer;
+
+    transition: background 0.14s ease;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+.slash-item.is-active {
+    background: rgba(var(--accent-rgb), 0.2);
+}
+
+.slash-cmd {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+
+    width: 136px;
+
+    color: var(--accent-2);
+
+    font: 600 13.5px/1.2 ui-monospace, "SF Mono", Consolas, monospace;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.slash-cmd .ic {
+    width: 16px;
+    height: 16px;
+}
+
+.slash-body {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.slash-body b {
+    overflow: hidden;
+
+    font-size: 14.5px;
+    font-weight: 600;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.slash-body small {
+    overflow: hidden;
+
+    color: var(--muted);
+
+    font-size: 12px;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.slash-tools {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+.slash-tools button {
+    display: grid;
+    place-items: center;
+
+    width: 34px;
+    height: 34px;
+
+    color: var(--muted);
+
+    border-radius: 10px;
+
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.slash-tools button:hover,
+.slash-tools button:focus-visible {
+    color: var(--text);
+
+    background: rgba(var(--accent-rgb), 0.24);
+
+    outline: none;
+}
+
+.slash-tools .ic {
+    width: 15px;
+    height: 15px;
+}
+
+.slash-empty {
+    margin: 0;
+    padding: 14px 12px 8px;
+
+    color: var(--muted);
+
+    font-size: 14px;
+}
+
+@media (max-width: 480px) {
+
+    .slash-cmd {
+        width: 92px;
+
+        font-size: 13px;
+    }
+}
+
+/* The "new / edit template" window */
+
+.slash-editor {
+    display: grid;
+    gap: 12px;
+
+    max-height: calc(100dvh - 40px);
+
+    overflow-y: auto;
+}
+
+.slash-editor .toast-confirm-message {
+    margin: 0;
+
+    font-weight: 700;
+}
+
+.slash-field {
+    display: grid;
+    gap: 6px;
+}
+
+.slash-field > span {
+    color: var(--muted);
+
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.slash-name {
+    display: flex;
+    align-items: center;
+
+    border: 1px solid var(--line);
+    border-radius: 14px;
+
+    background: rgba(255, 255, 255, 0.04);
+
+    transition: border-color 0.16s ease;
+}
+
+.slash-name i {
+    padding-left: 14px;
+
+    color: var(--accent-2);
+
+    font: 600 15px/1 ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+.slash-name:focus-within,
+.slash-editor textarea:focus {
+    border-color: var(--line-accent);
+}
+
+.slash-name input {
+    flex: 1;
+    min-width: 0;
+
+    padding: 12px 14px 12px 4px;
+
+    color: var(--text);
+
+    font-size: 15px;
+
+    border: 0;
+
+    background: transparent;
+    outline: none;
+}
+
+.slash-editor textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 120px;
+
+    padding: 12px 14px;
+
+    color: var(--text);
+
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.5;
+
+    border: 1px solid var(--line);
+    border-radius: 14px;
+
+    background: rgba(255, 255, 255, 0.04);
+
+    outline: none;
+
+    resize: vertical;
+}
+
+.slash-help {
+    margin: 0;
+
+    color: var(--muted);
+
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.slash-error {
+    margin: 0;
+
+    color: var(--danger);
+
+    font-size: 13.5px;
+}
+
+.slash-error[hidden] {
+    display: none;
+}
+
+.slash-editor .toast-confirm-actions {
+    margin-top: 4px;
+}
+
+
+/* ==========================================================
    EDITING A SENT MESSAGE
    ========================================================== */
 

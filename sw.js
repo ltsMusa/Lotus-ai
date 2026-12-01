@@ -52,6 +52,8 @@ const APP_SHELL = [
     "./js/fileDelivery.js",
     "./js/messageExport.js",
     "./js/select.js",
+    "./js/slashMenu.js",
+    "./js/slashPolicy.js",
     "./js/selectPolicy.js",
     "./js/attachments.js",
     "./js/auth.js",

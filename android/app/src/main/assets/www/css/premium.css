@@ -108,6 +108,17 @@
     text-align: center;
 }
 
+/* One small line under the search results ("searching in messages…", "only titles were checked") */
+.chat-list-note {
+    padding: 10px 14px 14px;
+
+    color: var(--faint);
+
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+}
+
 .empty-icon {
     display: grid;
     place-items: center;

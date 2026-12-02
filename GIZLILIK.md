@@ -87,6 +87,15 @@ Lotus bu dört belge türünü de verebilir. Model belgeyi yalnızca **metin** o
 - Excel dosyalarında dışarıya bağlanan formüller (ör. `WEBSERVICE`, `HYPERLINK`, `IMPORTDATA`) formül olarak yazılmaz, düz metin kalır; Excel'de açtığında kendiliğinden bir yere istek atan hücre oluşmaz.
 - Belgelerde bağlantı olarak yalnızca `http(s)` ve `mailto` adresleri tıklanabilir olur.
 
+## Başka uygulamalardan paylaşma ("Paylaş → Lotus AI")
+
+Bir tarayıcıdan, not ya da mesaj uygulamasından Lotus'a paylaştığın metin ya da bağlantı yeni bir sohbette yazı kutusuna **alıntı** olarak konur ve üstünde "Özetle · Çevir · Açıkla…" kısa yolları çıkar.
+
+- **Kendiliğinden gönderilmez.** Bir kısa yola dokunmadan ya da gönder düğmesine basmadan hiçbir yere gitmez; o ana kadar yalnızca cihazındadır.
+- Paylaşılan metin ekranda düz yazı olarak gösterilir; içindeki işaretleme ya da kod çalıştırılmaz.
+- Web sürümünde adres çubuğuna düşen paylaşım verisi hemen temizlenir; tarayıcı geçmişinde ve çevrimdışı önbellekte tutulmaz.
+- "Özetle" ya da "Çevir" bir bağlantıya uygulanırsa, Araçlar'daki aynı özellik gibi o sayfa okunur (bkz. aşağıdaki "Verilerin başkalarına gittiği yerler").
+
 ## Cihazında kalanlar
 
 Ayarlar, tema, Kişiselleştirme (hitap, talimatlar), mesaj kutusundaki "/" menüsüne kendin eklediğin şablonlar,

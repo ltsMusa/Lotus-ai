@@ -113,7 +113,15 @@ export function toggleExportMenu(anchor, getText) {
         }
     };
 
-    const onScroll = () => closeExportMenu();
+    // The menu follows its button while the chat scrolls (a streaming answer scrolls it all the time) and
+    // closes only when the button is gone or has left the screen.
+    const onScroll = () => {
+
+        const rect = anchor.getBoundingClientRect();
+
+        if (!anchor.isConnected || rect.bottom < 0 || rect.top > window.innerHeight) closeExportMenu();
+        else place(menu, anchor);
+    };
 
     document.addEventListener("pointerdown", onPointer, true);
     document.addEventListener("keydown", onKey, true);

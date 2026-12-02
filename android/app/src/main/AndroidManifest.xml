@@ -46,6 +46,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="lotusai" android:host="auth" />
             </intent-filter>
+
+            <!-- Başka uygulamalardan "Paylaş → Lotus AI": düz metin / bağlantı (MainActivity.captureShare).
+                 Sayfada yazı kutusunun üstünde Özetle · Çevir · Açıkla… kısa yolları olarak görünür. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service

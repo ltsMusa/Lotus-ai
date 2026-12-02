@@ -11,6 +11,7 @@ import { showToast } from "./toast.js";
 import { isPackagedApp } from "./env.js";
 import { initSelects } from "./select.js";
 import { initSlashMenu } from "./slashMenu.js";
+import "./shareTarget.js"; // "Paylaş → Lotus" + uygulama kısayolları
 
 console.log("🌸 Lotus AI başlatılıyor...");
 

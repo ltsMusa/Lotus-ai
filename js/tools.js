@@ -375,8 +375,8 @@ function showForm(name) {
 // PUBLIC
 // ----------------------------------------------------------
 
-/** Opens the panel; with a tool name, jumps straight to that tool's form. */
-export function openTools(name) {
+/** Opens the panel; with a tool name, jumps straight to that tool's form (optionally filled in and run). */
+export function openTools(name, values = null, { run = false } = {}) {
 
     const modal = $("tools-modal");
 
@@ -386,7 +386,22 @@ export function openTools(name) {
 
     modal.classList.remove("hidden");
 
-    if (name && TOOLS[name]) showForm(name);
+    if (!name || !TOOLS[name]) return;
+
+    showForm(name);
+
+    // Filled in from outside (e.g. content shared from another app, js/shareTarget.js).
+    if (values) {
+
+        for (const [key, value] of Object.entries(values)) {
+
+            const control = $("tools-form")?.querySelector(`[data-name="${CSS.escape(key)}"]`);
+
+            if (control) control.value = String(value ?? "");
+        }
+    }
+
+    if (run && activeRun) activeRun();
 }
 
 function init() {

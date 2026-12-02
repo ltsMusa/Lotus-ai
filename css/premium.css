@@ -119,6 +119,168 @@
     text-align: center;
 }
 
+/* ==========================================================
+   PAYLAŞ → LOTUS: the card above the message box (js/shareTarget.js)
+   ========================================================== */
+
+.share-card {
+    position: relative;
+    z-index: 30;
+
+    flex: none;
+
+    align-self: center;
+
+    width: min(var(--chat-w), calc(100% - 24px));
+
+    margin: 0 auto 8px;
+    padding: 10px 12px 12px;
+
+    color: var(--text);
+
+    border: 1px solid var(--line-accent);
+    border-radius: 18px;
+
+    background:
+        linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.06)),
+        rgba(var(--text-rgb), 0.04);
+
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), 0 0 22px rgba(var(--accent-rgb), 0.14);
+
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+
+    animation: lotus-pop 0.35s var(--ease-spring) both;
+}
+
+.share-card.hidden {
+    display: none;
+}
+
+.share-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.share-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+
+    color: var(--accent-light);
+
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.share-card-title .ic {
+    width: 15px;
+    height: 15px;
+}
+
+.share-card-close {
+    display: grid;
+    place-items: center;
+
+    width: 28px;
+    height: 28px;
+
+    padding: 0;
+
+    color: var(--faint);
+
+    border: 0;
+    border-radius: 50%;
+
+    background: transparent;
+
+    cursor: pointer;
+}
+
+.share-card-close:hover {
+    color: var(--text);
+
+    background: rgba(var(--text-rgb), 0.1);
+}
+
+.share-card-close .ic {
+    width: 14px;
+    height: 14px;
+}
+
+.share-card-preview {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+
+    margin: 6px 0 10px;
+
+    color: var(--text-tint);
+
+    font-size: 13.5px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+.share-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.share-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    min-height: 36px;
+
+    padding: 0 13px;
+
+    color: var(--text);
+
+    font: inherit;
+    font-size: 13px;
+
+    border: 1px solid var(--line-accent);
+    border-radius: 999px;
+
+    background: rgba(var(--accent-rgb), 0.16);
+
+    cursor: pointer;
+
+    transition: background 0.2s var(--ease), transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.share-chip .ic {
+    width: 15px;
+    height: 15px;
+
+    color: var(--accent-light);
+}
+
+.share-chip:hover {
+    background: rgba(var(--accent-rgb), 0.3);
+
+    box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.3);
+}
+
+.share-chip:active {
+    transform: scale(0.96);
+}
+
+@media (max-width: 480px) {
+
+    .share-card {
+        width: calc(100% - 16px);
+    }
+}
+
 .empty-icon {
     display: grid;
     place-items: center;

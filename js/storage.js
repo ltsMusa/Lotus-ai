@@ -1319,6 +1319,12 @@ const Storage = {
     }
 };
 
-document.addEventListener("DOMContentLoaded", () => Storage.init());
+// Resolves once the first start-up is over (sidebar drawn, last chat restored) — used by code that must
+// not race with it, e.g. "Paylaş → Lotus" (js/shareTarget.js) opening a fresh chat.
+let markReady;
+
+Storage.ready = new Promise(resolve => { markReady = resolve; });
+
+document.addEventListener("DOMContentLoaded", () => Storage.init().catch(error => console.error("Sohbet geçmişi başlatılamadı:", error)).finally(markReady));
 
 export default Storage;

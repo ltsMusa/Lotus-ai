@@ -120,6 +120,13 @@ public class MainActivity extends Activity {
     // The lotusai://auth?... link the browser returned the user with, until the page takes it.
     private volatile String pendingAuthUrl = null;
 
+    // Text another app shared with Lotus ("Paylaş → Lotus AI"), until the page takes it.
+    private volatile String pendingShareText = null;
+    private volatile String pendingShareTitle = null;
+
+    // Longest shared text taken over (the page limits it again).
+    private static final int MAX_SHARE_CHARS = 20000;
+
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
@@ -158,6 +165,10 @@ public class MainActivity extends Activity {
         // Started by the sign-in link (the app had been closed while the browser was open).
         captureAuthLink(getIntent());
 
+        // Started by "Paylaş → Lotus AI". Not again after a rotation / restart: Android hands the
+        // same intent back then, and the text would be shared a second time.
+        if (savedInstanceState == null) captureShare(getIntent());
+
         requestMicrophonePermissionIfNeeded();
     }
 
@@ -190,6 +201,40 @@ public class MainActivity extends Activity {
 
         // Back from the browser (or a notification was tapped).
         if (captureAuthLink(intent)) dispatchWebEvent("lotus-native-auth");
+
+        // Something was shared while the app was already open.
+        if (captureShare(intent)) dispatchWebEvent("lotus-native-share");
+    }
+
+    /** Remembers text shared by another app (ACTION_SEND, text/plain); returns true when the intent carried some. */
+    private boolean captureShare(Intent intent) {
+
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+
+        String type = intent.getType();
+
+        if (type == null || !type.startsWith("text/")) return false;
+
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+
+        if (text == null) return false;
+
+        String shared = text.toString();
+
+        if (shared.trim().length() == 0) return false;
+
+        if (shared.length() > MAX_SHARE_CHARS) shared = shared.substring(0, MAX_SHARE_CHARS);
+
+        CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+
+        String title = subject == null ? "" : subject.toString();
+
+        if (title.length() > 300) title = title.substring(0, 300);
+
+        pendingShareText = shared;
+        pendingShareTitle = title;
+
+        return true;
     }
 
     /** Remembers a lotusai://auth link; returns true when the intent carried one. */
@@ -693,6 +738,28 @@ public class MainActivity extends Activity {
             pendingAuthUrl = null;
 
             return link == null ? "" : link;
+        }
+
+        /** The text another app shared with Lotus, once; an empty string when there is none. */
+        @JavascriptInterface
+        public String takePendingShareText() {
+
+            String text = pendingShareText;
+
+            pendingShareText = null;
+
+            return text == null ? "" : text;
+        }
+
+        /** The subject that came with the shared text (may be empty); read after the text. */
+        @JavascriptInterface
+        public String takePendingShareTitle() {
+
+            String title = pendingShareTitle;
+
+            pendingShareTitle = null;
+
+            return title == null ? "" : title;
         }
 
         // ---------- clipboard (API-key helper) ----------

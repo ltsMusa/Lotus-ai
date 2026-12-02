@@ -55,6 +55,8 @@ const APP_SHELL = [
     "./js/slashMenu.js",
     "./js/slashPolicy.js",
     "./js/searchPolicy.js",
+    "./js/sharePolicy.js",
+    "./js/shareTarget.js",
     "./js/selectPolicy.js",
     "./js/attachments.js",
     "./js/auth.js",
@@ -190,6 +192,22 @@ const NETWORK_ONLY = [
 const isAsset = request =>
     request.destination === "image" || request.destination === "font";
 
+/**
+ * What a page is stored under. An opened page may carry something private in its address
+ * ("Paylaş → Lotus": index.html?share_text=…), and that must not be kept in the cache (or fill it up
+ * with one copy per share) — so a page is always stored under its address without the query.
+ */
+function cacheKeyFor(request) {
+
+    if (request.mode !== "navigate") return request;
+
+    const url = new URL(request.url);
+
+    if (!url.search) return request;
+
+    return new Request(url.origin + url.pathname);
+}
+
 async function networkFirst(request) {
 
     try {
@@ -200,7 +218,7 @@ async function networkFirst(request) {
 
             const copy = response.clone();
 
-            caches.open(SHELL_CACHE).then(cache => cache.put(request, copy));
+            caches.open(SHELL_CACHE).then(cache => cache.put(cacheKeyFor(request), copy));
         }
 
         return response;

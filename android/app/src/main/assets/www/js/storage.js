@@ -21,6 +21,7 @@ import { supabase, Auth } from "./auth.js";
 import { generateId, formatRelativeDate, escapeHtml, debounce, icon } from "./utils.js";
 import { showToast } from "./toast.js";
 import { dropOldInlineImages } from "./imagePolicy.js";
+import { SEARCH_LIMITS, searchTerms, filterConversations, foldedBody, sortNewest, addRows } from "./searchPolicy.js";
 
 const LOCAL_KEY = "lotus_conversations_v1";
 const ACTIVE_KEY = "lotus_active_conversation";
@@ -167,11 +168,29 @@ function formatItemDate(dateInput) {
 
 let cloudWarned = false;
 
+/** How long the account's message text stays in memory for searching before it is read again. */
+const SEARCH_INDEX_TTL = 120_000;
+
+/** After a failed read, wait this long before trying again (typing must not hammer the network). */
+const SEARCH_RETRY_AFTER = 15_000;
+
 const Storage = {
 
     activeId: null,
     useSupabase: false,
     renderedIds: new Set(),
+
+    /** Bumped by every redraw of the list: a slower, older redraw sees it is out of date and stops. */
+    renderToken: 0,
+
+    /**
+     * Folded text of the account's recent messages ({ conversation id → text }). The list of
+     * chats from the account has no message text, so searching inside messages needs this.
+     */
+    searchIndex: { bodies: null, owner: "", builtAt: 0, failedAt: 0, truncated: false, dirty: true, building: null },
+
+    /** Folded text of local (guest) chats, kept per chat while it has not changed. */
+    localBodies: new Map(),
 
     // ------------------------------------------------------
     // INIT
@@ -281,7 +300,7 @@ const Storage = {
 
             search.addEventListener("input", debounce(() => {
 
-                this.renderSidebar(search.value.trim().toLowerCase());
+                this.renderSidebar(search.value.trim());
 
             }, 200));
         }
@@ -316,13 +335,122 @@ const Storage = {
                     showToast("Bulut bağlantısı yok — sohbetler şimdilik bu cihazda tutuluyor, bağlantı gelince otomatik eşitlenir.", "info", 5000);
                 }
 
-                return loadLocal();
+                // The sidebar (and its date groups) expect the newest chat first, like the account list.
+                return sortNewest(loadLocal());
             }
 
             return data ?? [];
         }
 
-        return loadLocal().sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+        return sortNewest(loadLocal());
+    },
+
+    // ------------------------------------------------------
+    // SEARCH INDEX (signed-in chats)
+    // ------------------------------------------------------
+
+    /** Messages were added, replaced or deleted: the search text has to be read again. */
+    invalidateSearch() {
+
+        this.searchIndex.dirty = true;
+    },
+
+    /** "fresh" (usable), "failed" (tried a moment ago and could not) or "stale" (has to be built). */
+    searchIndexState(userId) {
+
+        const index = this.searchIndex;
+
+        if (index.bodies && !index.dirty && index.owner === userId && Date.now() - index.builtAt < SEARCH_INDEX_TTL) return "fresh";
+
+        if (index.failedAt && Date.now() - index.failedAt < SEARCH_RETRY_AFTER) return "failed";
+
+        return "stale";
+    },
+
+    /**
+     * Reads the account's recent messages (newest first, within SEARCH_LIMITS) and keeps their folded
+     * text in memory. One read at a time; everyone waiting gets the same result.
+     */
+    cloudSearchBodies(userId) {
+
+        const index = this.searchIndex;
+
+        if (index.building) return index.building;
+
+        index.building = (async () => {
+
+            // anything that changes while we read marks the result stale again
+            index.dirty = false;
+
+            const bodies = new Map();
+
+            const used = { rows: 0, chars: 0 };
+
+            let truncated = false;
+
+            try {
+
+                for (let from = 0; ; from += SEARCH_LIMITS.page) {
+
+                    const { data, error } = await supabase
+                        .from("messages")
+                        .select("conversation_id, content")
+                        .eq("user_id", userId)
+                        .order("created_at", { ascending: false })
+                        .order("id", { ascending: false })
+                        .range(from, from + SEARCH_LIMITS.page - 1);
+
+                    if (error) throw error;
+
+                    const rows = data ?? [];
+
+                    const room = addRows(bodies, rows, used);
+
+                    if (!room) { truncated = rows.length === SEARCH_LIMITS.page; break; }
+
+                    if (rows.length < SEARCH_LIMITS.page) break;
+                }
+
+                Object.assign(index, { bodies, owner: userId, builtAt: Date.now(), failedAt: 0, truncated });
+
+                return bodies;
+
+            } catch (error) {
+
+                console.warn("🔎 Mesajlar aranamadı:", error);
+
+                index.failedAt = Date.now();
+
+                index.dirty = true;
+
+                throw error;
+
+            } finally {
+
+                index.building = null;
+            }
+        })();
+
+        return index.building;
+    },
+
+    /** Folded message text of a local chat (cached until the chat changes). */
+    localBody(conversation) {
+
+        const key = `${conversation.id}|${conversation.updated_at}|${conversation.messages?.length ?? 0}`;
+
+        let body = this.localBodies.get(key);
+
+        if (body === undefined) {
+
+            if (this.localBodies.size > 300) this.localBodies.clear();
+
+            body = foldedBody(conversation);
+
+            this.localBodies.set(key, body);
+        }
+
+        return body;
     },
 
     async loadMessages(conversationId) {
@@ -427,6 +555,8 @@ const Storage = {
 
     async appendMessage(role, content) {
 
+        this.invalidateSearch();
+
         const conversationId = await this.ensureConversation(role === "user" ? content : "Lotus AI");
 
         if (this.useSupabase) {
@@ -474,6 +604,8 @@ const Storage = {
      * sign-in — it's a no-op once local storage is already empty.
      */
     async migrateLocalToSupabase(userId) {
+
+        this.invalidateSearch();
 
         const localConversations = loadLocal();
 
@@ -606,6 +738,8 @@ const Storage = {
 
         if (!conversationId) return;
 
+        this.invalidateSearch();
+
         if (this.useSupabase) {
 
             // Insert the new rows FIRST, then delete the old ones: if the
@@ -674,6 +808,8 @@ const Storage = {
     },
 
     async deleteConversation(conversationId) {
+
+        this.invalidateSearch();
 
         if (this.useSupabase) {
 
@@ -860,6 +996,8 @@ const Storage = {
      */
     async importConversations(conversations, { onProgress } = {}) {
 
+        this.invalidateSearch();
+
         const result = { added: 0, messages: 0, failed: 0 };
 
         const pinned = getPinned();
@@ -1036,25 +1174,71 @@ const Storage = {
 
         if (!list) return;
 
+        const token = ++this.renderToken;
+
         // Callers that just refresh the list (new message, rename, pin…)
         // pass nothing — keep whatever the user typed in the search box
         // instead of silently resetting the list to "everything".
-        const query = (filter ?? document.getElementById("search-chat")?.value ?? "").trim().toLowerCase();
+        //
+        // The text is NOT lower-cased here: "I".toLowerCase() is "i", but in Turkish it is "ı".
+        // searchPolicy.js folds both sides the same way (İ ı Ş ç … → i i s c …).
+        const terms = searchTerms(filter ?? document.getElementById("search-chat")?.value ?? "");
 
         const conversations = await this.listConversations();
 
+        // A newer redraw started while the list was being read: let it have the last word.
+        if (token !== this.renderToken) return;
+
         const pinned = getPinned();
 
-        const filtered = query
-            ? conversations.filter(c =>
-                (c.title || "").toLowerCase().includes(query) ||
-                (c.messages || []).some(m => String(m.content || "").toLowerCase().includes(query)))
-            : conversations;
+        // Searching inside messages. A guest's chats carry their messages; an account's list does
+        // not, so for a signed-in search the account's recent messages are read once (and kept).
+        let bodyOf = conversation => this.localBody(conversation);
+
+        let searchState = "";
+
+        if (terms.length && this.useSupabase) {
+
+            const user = await Auth.getCurrentUser?.().catch(() => null);
+
+            if (token !== this.renderToken) return;
+
+            const state = user ? this.searchIndexState(user.id) : "failed";
+
+            searchState = state;
+
+            const bodies = state === "fresh" ? this.searchIndex.bodies : null;
+
+            bodyOf = conversation => bodies?.get(conversation.id) ?? "";
+
+            if (state === "stale") {
+
+                // Show the title matches now; redraw with message matches when the text has arrived.
+                const redraw = () => { if (token === this.renderToken) this.renderSidebar(); };
+
+                this.cloudSearchBodies(user.id).then(redraw, redraw);
+            }
+        }
+
+        const filtered = filterConversations(conversations, terms, bodyOf);
+
+        const notes = [];
+
+        if (terms.length && this.useSupabase) {
+
+            if (searchState === "stale") notes.push("Mesajların içinde aranıyor…");
+            else if (searchState === "failed") notes.push("Mesajlar şu an aranamadı; yalnızca başlıklara bakıldı.");
+            else if (this.searchIndex.truncated) notes.push(`Arama son ${SEARCH_LIMITS.rows} mesajı kapsıyor.`);
+        }
+
+        const noteHtml = notes.map(text => `<div class="chat-list-note">${escapeHtml(text)}</div>`).join("");
 
         if (filtered.length === 0) {
 
-            list.innerHTML = query
-                ? `<div class="chat-list-empty"><span class="empty-icon">${icon("search", "ic ic-lg")}</span>Sonuç bulunamadı.</div>`
+            list.innerHTML = terms.length
+                ? (searchState === "stale"
+                    ? `<div class="chat-list-empty"><span class="empty-icon">${icon("search", "ic ic-lg")}</span>Aranıyor…<small>Mesajların içine de bakılıyor.</small></div>`
+                    : `<div class="chat-list-empty"><span class="empty-icon">${icon("search", "ic ic-lg")}</span>Sonuç bulunamadı.</div>${noteHtml}`)
                 : `<div class="chat-list-empty"><span class="empty-icon">${icon("chat", "ic ic-lg")}</span>Henüz sohbet yok.<small>Yeni bir sohbet başlat, burada görünsün.</small></div>`;
 
             this.renderedIds = new Set();
@@ -1105,7 +1289,7 @@ const Storage = {
 
             return `<div class="chat-list-group"><div class="chat-list-group-label">${GROUPS[index]}</div>${rows}</div>`;
 
-        }).join("");
+        }).join("") + noteHtml;
 
         this.renderedIds = nextRendered;
 

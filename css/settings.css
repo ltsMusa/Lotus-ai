@@ -975,6 +975,78 @@
     height: 18px;
 }
 
+/* "7.2 Beta'da neler yeni?" — collapsed by default, opens in place */
+.about-card > .about-news {
+    margin-top: 14px;
+
+    text-align: left;
+
+    border: 1px solid var(--line-accent);
+    border-radius: 15px;
+
+    background: rgba(var(--accent-rgb), 0.08);
+}
+
+.about-news summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    padding: 12px 14px;
+
+    color: var(--accent-light);
+
+    font-size: 13.5px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    list-style: none;
+}
+
+.about-news summary::-webkit-details-marker {
+    display: none;
+}
+
+.about-news summary::after {
+    content: "";
+
+    width: 8px;
+    height: 8px;
+
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+
+    transform: rotate(45deg);
+    transition: transform 0.25s var(--ease);
+}
+
+.about-news[open] summary::after {
+    transform: rotate(-135deg);
+}
+
+.about-news ul {
+    display: grid;
+    gap: 9px;
+
+    margin: 0;
+    padding: 0 14px 14px 30px;
+
+    color: var(--text-2);
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.about-news li::marker {
+    color: var(--accent-light);
+}
+
+.about-news b {
+    color: var(--text);
+}
+
 .about-note {
     margin-top: 18px;
 

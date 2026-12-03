@@ -22,7 +22,7 @@
  * ==========================================================
  */
 
-const VERSION = "7.1-beta";
+const VERSION = "7.2-beta";
 const SHELL_CACHE = `lotus-shell-${VERSION}`;
 const ASSET_CACHE = `lotus-assets-${VERSION}`;
 

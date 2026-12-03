@@ -18,8 +18,8 @@ android {
         applicationId 'com.lotusai.app'
         minSdk 21
         targetSdk 35
-        versionCode 84
-        versionName '7.1-beta'
+        versionCode 85
+        versionName '7.2-beta'
     }
 
     sourceSets {

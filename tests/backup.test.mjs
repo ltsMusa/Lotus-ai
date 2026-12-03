@@ -52,13 +52,13 @@ test("buildBackup: oldest first, empty chats left out, pins kept, keys only on r
         settings: { theme: "midnight", personalization: { nickname: "Musa" } },
         keys: { groq: [GROQ], gemini: [GEMINI], openai: ["sk-nope"] },
         now: new Date("2026-11-05T10:00:00Z"),
-        appVersion: "7.1-beta"
+        appVersion: "7.2-beta"
     });
 
     assert.equal(backup.format, BACKUP_FORMAT);
     assert.equal(backup.version, BACKUP_VERSION);
     assert.equal(backup.created_at, "2026-11-05T10:00:00.000Z");
-    assert.equal(backup.app, "7.1-beta");
+    assert.equal(backup.app, "7.2-beta");
     assert.deepEqual(backup.conversations.map(c => c.id), ["a", "b"]);
     assert.deepEqual(backup.conversations.map(c => c.pinned), [false, true]);
     assert.equal(backup.keys, undefined, "no key is written unless asked for");

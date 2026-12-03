@@ -29,7 +29,7 @@ import {
 const LAST_BACKUP_KEY = "lotus_last_backup_at";
 const LAST_REMINDER_KEY = "lotus_backup_remind_at";
 
-const APP_VERSION = "7.1-beta";
+const APP_VERSION = "7.2-beta";
 
 function readTime(key) {
 

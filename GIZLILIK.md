@@ -44,6 +44,13 @@ anahtarın Supabase'deki `api_keys` tablosuna yazılır; başka bir telefonda gi
   uygulama ekrandayken bakılır.
 - Kapatırsan hesaptaki kopyalar silinir.
 
+**OpenRouter ile bağlan:** Anahtar sihirbazındaki bu seçenekte onayı OpenRouter'ın kendi sayfasında verirsin; Lotus
+OpenRouter parolanı ya da hesabını görmez. OpenRouter'ın verdiği tek kullanımlık kod, cihazında üretilen doğrulama
+değeriyle birlikte `openrouter.ai`'a gönderilir ve karşılığında senin adına oluşan anahtar gelir. Anahtar yalnızca bu
+cihazda saklanır (hesabına yüklenmez) ve OpenRouter hesabında "Lotus AI" adıyla durur; istediğin zaman
+openrouter.ai/keys sayfasından silebilirsin. Android'de kodu kopyalayınca uygulama panoya bakar ve yalnızca kod gibi
+görünen tek parça metni alır.
+
 ## Yedek dosyası
 
 Ayarlar → **Yedek ve veriler** ile sohbetlerini, hafıza notlarını ve tercihlerini tek bir `.json` dosyasına kaydedebilirsin.
@@ -112,6 +119,7 @@ bilgisi silinir.
 | Web araması açık | Tavily, Brave Search, Jina (ve haber/Vikipedi kaynakları) | Mesajından türetilen arama metni |
 | Görsel oluşturma (ücretsiz servis) | Pollinations | Görsel tarifin; adres (URL) içinde gider. Tarif, görsel stüdyosundaki "İngilizce tarife çevir" açıksa önce seçili yapay zekâ sağlayıcısıyla (Groq, Gemini…) İngilizceye çevrilip zenginleştirilir ve Pollinations'a o hali gider |
 | Görsel oluşturma (Gemini anahtarın varsa) | Google (`generativelanguage.googleapis.com`) | Görsel tarifin ve anahtarın. Gelen görsel sohbetin içinde saklanır: giriş yapmadıysan bu cihazda, yaptıysan hesabındaki sohbetle birlikte |
+| "OpenRouter ile bağlan" | OpenRouter (`openrouter.ai`) | Tek kullanımlık kod ve cihazında üretilen doğrulama değeri (parolan değil); karşılığında anahtarın gelir |
 | Anahtar sihirbazı, anahtar havuzu "Anahtarları dene" | Groq (`api.groq.com`), Google (`generativelanguage.googleapis.com`), OpenAI (`api.openai.com`) veya OpenRouter (`openrouter.ai`) | Yalnızca anahtarı denemek için model listesi / kimlik isteği; mesaj gitmez |
 | Sesle yazma / sesli okuma | Telefonun/tarayıcının konuşma servisi (cihaza göre Google dahil) | Ses |
 | İlk kez Lotus Mini indirirken | Hugging Face | Yalnızca model dosyası indirilir; mesajların gitmez |

@@ -11,6 +11,12 @@
  *   4. tries it against the provider
  *   5. saves it — optionally in the account (js/keySync.js)
  *
+ * OpenRouter is the exception: it lets the app obtain the user's own
+ * key after the user approves it in the browser ("OpenRouter ile
+ * bağlan", OAuth PKCE — js/openrouterAuth.js). Web: OpenRouter sends
+ * the user back to the page. Android app: OpenRouter shows a code,
+ * the user copies it, the app picks it up and trades it for the key.
+ *
  * Offered as a toast right after sign-in while the user has no key
  * of their own (never forced, not more than every few days), from
  * Settings → Yapay Zekâ, and from the chat's "no provider" message.
@@ -20,8 +26,23 @@
 import config from "./config.js";
 import { showToast } from "./toast.js";
 import { escapeHtml, icon } from "./utils.js";
-import { hasNative, callNative } from "./nativeBridge.js";
+import { hasNative, callNative, nativeBridge } from "./nativeBridge.js";
 import KeySync from "./keySync.js";
+import {
+    FREE_MODEL,
+    buildAuthUrl,
+    callbackUrlFor,
+    challengeFor,
+    clearPending,
+    exchangeCode,
+    looksLikeCode,
+    modelAfterConnect,
+    parseCallback,
+    randomToken,
+    readPending,
+    savePending,
+    stripCallbackParams
+} from "./openrouterAuth.js";
 import {
     KEY_PROVIDERS,
     findKey,
@@ -31,6 +52,7 @@ import {
     hasAnyKey,
     shouldOfferWizard
 } from "./keyTools.js";
+import { classifyKey } from "./keyPoolPolicy.js";
 
 const OFFERED_KEY = "lotus_keywiz_offered";
 
@@ -66,9 +88,15 @@ let wiz = null; // null while closed
 function freshState(options = {}) {
 
     return {
-        step: "choose", // choose | wait | found | testing | error | done
+        // choose | wait | found | testing | error | done
+        // OpenRouter: code (paste the code) | codeFound | connecting | orError
+        step: "choose",
         provider: null,
         key: "",
+        code: "",
+        authUrl: "",
+        orMessage: "",
+        retryable: false,
         baseline: "",
         verdict: null,
         sync: false,
@@ -83,7 +111,7 @@ function freshState(options = {}) {
 
 export const isKeyWizardOpen = () => Boolean(wiz);
 
-const label = provider => KEY_PROVIDERS[provider]?.label ?? "";
+const label = provider => KEY_PROVIDERS[provider]?.label ?? (provider === "openrouter" ? "OpenRouter" : "");
 
 // ----------------------------------------------------------
 // Clipboard
@@ -146,6 +174,8 @@ function ensureRoot() {
     root.addEventListener("input", event => {
 
         if (event.target.matches("[data-keywiz-input]")) onManualInput(event.target.value);
+
+        if (event.target.matches("[data-keywiz-code]")) onCodeInput(event.target.value);
     });
 
     root.addEventListener("change", event => {
@@ -177,21 +207,80 @@ const VIEWS = {
 
         return `
             <p class="keywiz-lead">
-                Lotus’u kendi ücretsiz yapay zekâ anahtarınla çalıştıralım. Yaklaşık bir dakika sürer:
-                sayfayı ben açarım, sen anahtarı kopyalarsın, ben yakalayıp denerim ve kaydederim.
+                Lotus’u kendi ücretsiz yapay zekâ anahtarınla çalıştıralım. Yaklaşık bir dakika sürer.
             </p>
             <div class="keywiz-choices">
+                <button type="button" class="keywiz-card keywiz-card-main" data-action="openrouter">
+                    <strong>OpenRouter ile bağlan</strong>
+                    <span>Tek dokunuş · anahtarı kopyalamana gerek yok · ücretsiz modeller</span>
+                </button>
                 <button type="button" class="keywiz-card" data-action="pick" data-provider="groq">
                     <strong>Groq</strong>
-                    <span>Çok hızlı · ücretsiz · önerilen</span>
+                    <span>Çok hızlı · ücretsiz · anahtarı sen kopyalarsın</span>
                 </button>
                 <button type="button" class="keywiz-card" data-action="pick" data-provider="gemini">
                     <strong>Gemini</strong>
                     <span>Google hesabınla · ücretsiz kota</span>
                 </button>
             </div>
+            <p class="keywiz-hint">OpenRouter’da onay verdiğinde anahtar senin OpenRouter hesabında oluşur; istediğin zaman oradan silebilirsin.</p>
             <button type="button" class="keywiz-link" data-action="manual">Anahtarım zaten var, yapıştıracağım</button>
             <button type="button" class="keywiz-link" data-action="close">Şimdi değil</button>
+        `;
+    },
+
+    code() {
+
+        return `
+            <p class="keywiz-lead">OpenRouter sayfası açıldı.</p>
+            <ol class="keywiz-steps">
+                <li>OpenRouter’a giriş yap (Google ile de olur).</li>
+                <li>“Authorize” düğmesine bas.</li>
+                <li>Ekranda çıkan kodu kopyala.</li>
+                <li>Bu uygulamaya dön — kodu otomatik yakalarım.</li>
+            </ol>
+            <p class="keywiz-hint keywiz-live">Kodu kopyalayıp buraya dönünce kendim yakalarım.</p>
+            <div class="keywiz-actions">
+                <button type="button" class="message-choice-button secondary" data-action="or-paste">Panodan al</button>
+                <button type="button" class="message-choice-button secondary" data-action="or-reopen">Sayfayı tekrar aç</button>
+            </div>
+            <label class="settings-field">
+                <span>Ya da kodu buraya yapıştır</span>
+                <input type="password" data-keywiz-code autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="OpenRouter kodu">
+            </label>
+            <p class="keywiz-hint" data-keywiz-status role="status"></p>
+            <button type="button" class="keywiz-link" data-action="back">Geri</button>
+        `;
+    },
+
+    codeFound() {
+
+        return `
+            <p class="keywiz-lead">OpenRouter kodunu buldum:</p>
+            <div class="keywiz-key" aria-label="Bulunan kod (gizli)">${escapeHtml(maskKey(wiz.code))}</div>
+            <div class="keywiz-actions">
+                <button type="button" class="message-choice-button primary" data-action="or-connect">Bağla</button>
+                <button type="button" class="message-choice-button secondary" data-action="or-other">Başka kod</button>
+            </div>
+        `;
+    },
+
+    connecting() {
+
+        return `
+            <p class="keywiz-lead keywiz-busy"><span class="keywiz-spinner" aria-hidden="true"></span>OpenRouter’dan anahtar alınıyor…</p>
+        `;
+    },
+
+    orError() {
+
+        return `
+            <p class="keywiz-lead keywiz-problem">${icon("alert")}${escapeHtml(wiz.orMessage || "OpenRouter bağlantısı kurulamadı.")}</p>
+            <div class="keywiz-actions">
+                ${wiz.retryable ? `<button type="button" class="message-choice-button primary" data-action="or-connect">Tekrar dene</button>` : ""}
+                <button type="button" class="message-choice-button ${wiz.retryable ? "secondary" : "primary"}" data-action="openrouter">Baştan başla</button>
+                <button type="button" class="message-choice-button secondary" data-action="back">Geri</button>
+            </div>
         `;
     },
 
@@ -272,6 +361,11 @@ const VIEWS = {
         else if (account === "failed") notes.push("Hesaba kaydedilemedi, ama anahtar bu cihazda çalışıyor.");
         else notes.push("Anahtar bu cihazda saklanıyor.");
 
+        if (wiz.provider === "openrouter") {
+
+            notes.push("Ücretsiz modellerle çalışır; ücretsiz kullanımın sınırı düşüktür, yoğun saatlerde yavaşlayabilir. Anahtarı istersen openrouter.ai/keys sayfasından silebilirsin.");
+        }
+
         return `
             <div class="keywiz-done">
                 <span class="keywiz-done-icon">${icon("check-circle")}</span>
@@ -316,13 +410,16 @@ function startWatching() {
 
     const check = async () => {
 
-        if (!wiz || wiz.step !== "wait" || wiz.checking) return;
+        if (!wiz || (wiz.step !== "wait" && wiz.step !== "code") || wiz.checking) return;
 
         wiz.checking = true;
 
         try {
 
-            consider(await readClipboard(), { manual: false });
+            const text = await readClipboard();
+
+            if (wiz?.step === "code") considerCode(text, { manual: false });
+            else consider(text, { manual: false });
 
         } finally {
 
@@ -392,6 +489,39 @@ function onManualInput(value) {
     if (!consider(value, { manual: true })) setStatus("Bu bir Groq (gsk_…) ya da Gemini (AIza…) anahtarına benzemiyor.");
 }
 
+/** Text from the clipboard or the code box → "codeFound" screen when it could be OpenRouter's code. */
+function considerCode(text, { manual }) {
+
+    if (!wiz || wiz.step !== "code") return false;
+
+    const value = String(text ?? "").trim();
+
+    if (!looksLikeCode(value)) return false;
+
+    // What was on the clipboard before the user went to OpenRouter is not the code.
+    if (!manual && value === String(wiz.baseline ?? "").trim()) return false;
+
+    wiz.code = value;
+    wiz.step = "codeFound";
+
+    stopWatching();
+
+    render();
+
+    return true;
+}
+
+function onCodeInput(value) {
+
+    if (!value) return setStatus("");
+
+    if (considerCode(value, { manual: true })) return;
+
+    setStatus(classifyKey(value.trim()) === "openrouter"
+        ? "Bu zaten bir anahtar. Burada OpenRouter’ın ekranda gösterdiği kod gerekiyor."
+        : "Bu OpenRouter kodu gibi görünmüyor. Ekrandaki kodu olduğu gibi kopyala.");
+}
+
 // ----------------------------------------------------------
 // Actions
 // ----------------------------------------------------------
@@ -457,6 +587,167 @@ async function useKey({ skipTest = false } = {}) {
     render();
 }
 
+// ----------------------------------------------------------
+// OpenRouter: "bağlan" (OAuth PKCE, see js/openrouterAuth.js)
+// ----------------------------------------------------------
+
+function failOpenRouter(message, retryable = false) {
+
+    if (!wiz) return;
+
+    stopWatching();
+
+    wiz.orMessage = message;
+    wiz.retryable = retryable;
+    wiz.step = "orError";
+
+    render();
+}
+
+/** Opens OpenRouter's page. Inside the Android app a navigation is handed to the phone's browser (MainActivity). */
+function openAuthPage(url) {
+
+    if (nativeBridge()) return window.location.assign(url);
+
+    window.open(url, "_blank", "noopener,noreferrer");
+}
+
+async function startOpenRouter() {
+
+    if (!wiz) return;
+
+    stopWatching();
+
+    const callbackUrl = callbackUrlFor(window.location, { native: Boolean(nativeBridge()) });
+    const mode = callbackUrl ? "redirect" : "code";
+
+    let verifier;
+    let state;
+    let challenge;
+
+    try {
+
+        verifier = randomToken(48);
+        state = randomToken(16);
+        challenge = await challengeFor(verifier);
+
+    } catch {
+
+        return failOpenRouter("Bu tarayıcı güvenli bağlantı için gereken şifreleme özelliğini sunmuyor. Groq ya da Gemini ile devam edebilirsin.");
+    }
+
+    if (!wiz) return;
+
+    if (!savePending({ verifier, state, mode })) {
+
+        return failOpenRouter("Tarayıcı depolaması kapalı, bağlantı bilgisi saklanamıyor. Depolamayı açıp tekrar dene.");
+    }
+
+    wiz.authUrl = buildAuthUrl({ challenge, state, callbackUrl });
+    wiz.code = "";
+
+    if (mode === "redirect") {
+
+        // The page is left for OpenRouter and comes back with ?code=… (handleReturn below).
+        wiz.step = "connecting";
+
+        render();
+
+        return window.location.assign(wiz.authUrl);
+    }
+
+    wiz.step = "code";
+    wiz.baseline = hasNative("readClipboard") ? await readClipboard() : "";
+
+    if (!wiz || wiz.step !== "code") return;
+
+    render();
+
+    startWatching();
+
+    openAuthPage(wiz.authUrl);
+}
+
+/** Trades the code for the key and puts it to work. */
+async function connectWithCode(code, verifier) {
+
+    if (!wiz) return;
+
+    wiz.step = "connecting";
+
+    render();
+
+    const result = await exchangeCode({ code, verifier });
+
+    if (!wiz) return;
+
+    if (!result.ok) {
+
+        const retryable = result.reason === "network" || result.reason === "busy";
+
+        // A used or refused code is of no further use; only a network hiccup may try the same one again.
+        if (!retryable) clearPending();
+
+        return failOpenRouter(result.message || "OpenRouter bağlantısı kurulamadı.", retryable && Boolean(wiz.code));
+    }
+
+    clearPending();
+
+    const existing = config.getProviderKeys("openrouter").filter(key => key !== result.key);
+
+    config.setProviderKeys("openrouter", [result.key, ...existing]);
+    config.setProviderModel("openrouter", modelAfterConnect(config.providers.openrouter?.model));
+    config.setProvider("openrouter");
+
+    wiz.provider = "openrouter";
+    wiz.key = result.key;
+    wiz.account = null;
+    wiz.verdict = null;
+    wiz.step = "done";
+
+    render();
+}
+
+/**
+ * The page was opened by OpenRouter's redirect (?code=…&state=…).
+ * Runs once on start; ignores any "code" that is not ours.
+ */
+function handleReturn() {
+
+    if (typeof window === "undefined" || !/[?&]code=/.test(window.location.search)) return;
+
+    const pending = readPending();
+
+    const callback = parseCallback(window.location.search, pending);
+
+    if (!callback.present) return;
+
+    // The code must not stay in the address bar (history, reload, sharing the link).
+    try {
+
+        history.replaceState(history.state, "", `${window.location.pathname}${stripCallbackParams(window.location.search)}${window.location.hash}`);
+
+    } catch {
+
+        // some WebViews refuse; harmless
+    }
+
+    if (!callback.ok) {
+
+        clearPending();
+
+        showToast("OpenRouter bağlantısı doğrulanamadı. Tekrar dene.", "error", 6000);
+
+        return;
+    }
+
+    if (wiz) close();
+
+    openKeyWizard();
+
+    connectWithCode(callback.code, pending.verifier);
+}
+
 async function handleAction(action, data) {
 
     if (!wiz) return;
@@ -468,6 +759,49 @@ async function handleAction(action, data) {
 
         case "pick":
             return startFlow(data.provider);
+
+        case "openrouter":
+            return startOpenRouter();
+
+        case "or-reopen":
+            return wiz.authUrl && openAuthPage(wiz.authUrl);
+
+        case "or-paste": {
+
+            setStatus(hasNative("readClipboard") ? "" : "Panoya bakıyorum — tarayıcı izin sorarsa “İzin ver”e dokun.");
+
+            const text = await readClipboard();
+
+            if (!considerCode(text, { manual: true })) setStatus("Panoda bir kod bulamadım. Kodu kopyaladığından emin ol ya da aşağıdaki kutuya yapıştır.");
+
+            return;
+        }
+
+        case "or-connect": {
+
+            const pending = readPending();
+
+            if (!pending) return failOpenRouter("Bağlantının süresi dolmuş. Baştan başlayalım.");
+
+            if (!wiz.code) return failOpenRouter("Kod bulunamadı. Baştan başlayalım.");
+
+            return connectWithCode(wiz.code, pending.verifier);
+        }
+
+        case "or-other": {
+
+            const baseline = await readClipboard();
+
+            if (!wiz) return;
+
+            wiz.baseline = baseline;
+            wiz.code = "";
+            wiz.step = "code";
+
+            render();
+
+            return startWatching();
+        }
 
         case "manual":
             wiz.provider = null;
@@ -602,7 +936,7 @@ function offerAfterSignIn() {
     remember(OFFERED_KEY, Date.now());
 
     showToast(
-        "Hesabın hazır. Kendi ücretsiz Groq ya da Gemini anahtarını bir dakikada ekleyebilirsin.",
+        "Hesabın hazır. OpenRouter ile tek dokunuşta (ya da kendi Groq/Gemini anahtarınla) ücretsiz yapay zekâyı bir dakikada bağlayabilirsin.",
         "info",
         15000,
         { actionLabel: "Anahtar al", onAction: () => openKeyWizard() }
@@ -614,6 +948,20 @@ export function initKeyWizard() {
     if (initKeyWizard.done) return;
 
     initKeyWizard.done = true;
+
+    // Back from OpenRouter's page (web): finish the connection.
+    handleReturn();
+
+    // "Back" from OpenRouter restores the page as it was left (spinner and all).
+    window.addEventListener("pageshow", event => {
+
+        if (event.persisted && wiz?.step === "connecting") {
+
+            wiz.step = "choose";
+
+            render();
+        }
+    });
 
     KeySync.watchSignIn(({ adopted = [] }) => {
 

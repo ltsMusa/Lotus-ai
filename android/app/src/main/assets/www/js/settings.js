@@ -129,10 +129,10 @@ function renderKeyWizardBlock() {
     }
 
     return `
-        ${section("Anahtar sihirbazı", "Groq ya da Gemini için ücretsiz anahtarı birkaç dokunuşla al.")}
+        ${section("Anahtar sihirbazı", "OpenRouter ile tek dokunuşta bağlan; ya da Groq / Gemini için ücretsiz anahtarı birkaç dokunuşla al.")}
 
         <p class="settings-note">
-            Sayfayı ben açarım; anahtarı kopyalayıp buraya dönünce yakalar, denerim ve kaydederim.
+            OpenRouter’da onay vermen yeter, anahtarı kendim alırım. Groq ve Gemini için sayfayı ben açarım; anahtarı kopyalayıp buraya dönünce yakalar, denerim ve kaydederim.
         </p>
 
         <button id="settings-keywizard-button" class="settings-inline-button" type="button">Sihirbazı aç</button>

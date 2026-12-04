@@ -39,6 +39,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("quick-docs")?.addEventListener("click", () => openSlashMenu("/belge"));
 
+    document.getElementById("quick-video")?.addEventListener("click", () => openSlashMenu("/video"));
+
     document.getElementById("quick-templates")?.addEventListener("click", () => openSlashMenu("/"));
 
     document.getElementById("quick-code")?.addEventListener("click", () => {

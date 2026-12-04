@@ -79,7 +79,7 @@ test("groups: sections follow the menu order and skip empty ones", () => {
 
     const sections = groupTemplates(BUILTIN_TEMPLATES);
 
-    assert.deepEqual(sections.map(section => section.key), ["yazi", "belge", "kod", "ogren"]);
+    assert.deepEqual(sections.map(section => section.key), ["yazi", "belge", "video", "kod", "ogren"]);
     assert.equal(sections.reduce((sum, section) => sum + section.items.length, 0), BUILTIN_TEMPLATES.length);
 });
 

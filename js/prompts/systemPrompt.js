@@ -19,6 +19,7 @@
 
 import { buildPersonalizationBlock } from "../personalization.js";
 import { isFileRequest } from "../fileDelivery.js";
+import { isVideoRequest } from "../video/sceneModel.js";
 
 export const LOTUS_SYSTEM_PROMPT = `
 Sen Lotus'sun. Doğal, samimi, zeki ve günümüz Türkçesini rahatça kullanan bir yapay zekâ asistanısın.
@@ -151,6 +152,56 @@ const FILE_DELIVERY_COMPACT =
     "uygulama onu indirilebilir dosyaya çevirir. PDF / Word / PowerPoint için bloğa Markdown yaz (```markdown file=\"rapor.pdf\", .docx, .pptx), " +
     "Excel için tabloyu CSV olarak yaz (```csv file=\"tablo.xlsx\"); uygulama bunları gerçek dosyaya çevirir. Blok dışına en fazla bir cümle yaz.";
 
+/**
+ * Added only when the user's message asks for a video: Lotus writes a SCENE SCRIPT in a ```sahne block and the app
+ * turns it into a real video (js/video/*: drawn on a canvas, music synthesised, recorded on the device).
+ * The format is plain text (not JSON) so that small models do not break it.
+ */
+export const VIDEO_PROMPT = `
+VİDEO YAPMA
+
+Bu uygulama, cevabındaki "sahne" kod bloğunu GERÇEK bir video dosyasına çevirir (kullanıcı kartta "Videoyu oluştur"a basar; video cihazında, müzikli olarak hazırlanır).
+"Video yapamam" ya da "yalnızca fikir verebilirim" deme. Videoyu sen çizmezsin; bir SENARYO yazarsın:
+
+\`\`\`sahne file="tanitim.mp4"
+başlık: Lotus AI
+tema: neon
+müzik: enerjik
+oran: yatay
+---
+# Lotus AI
+## Düşün. Üret. Geliş.
+süre: 4
+---
+## Neler yapar?
+- Sohbet eder
+- Belge hazırlar
+- Video üretir
+---
+> Basit olan güzeldir.
+— Bir düşünür
+---
+## Teşekkürler
+Lotus AI ile görüşürüz
+\`\`\`
+
+- Sahneler tek başına bir "---" satırıyla ayrılır. Bütün videoyu etkileyen ayarlar (başlık, tema, müzik, oran) ilk sahneden önce, en başa yazılır.
+- Sahnenin içinde: "# " büyük başlık, "## " ana mesaj ya da alt başlık, düz satır açıklama, "- " madde (tek tek belirir), "> " alıntı (altına "— kişi" satırı eklenebilir).
+- İsteğe bağlı sahne ayarları: süre: 4 (saniye) · geçiş: solma | kaydır | yakınlaş | perde · efekt: yakınlaş | uzaklaş | kaydır | süzül | yok · arka plan: dalga | yıldız | ızgara | ışık | aurora | çizgi | gradyan · renk: #ff0066 #3300ff
+- Tema: neon, gün batımı, okyanus, orman, aurora, gece, kâğıt. Müzik: sakin, enerjik, epik, yok. Oran: yatay (16:9), dikey (9:16: Reels, Shorts, TikTok, hikaye), kare (1:1).
+- Metin kısa olsun: başlık en çok 6-7 kelime, madde en çok 8 kelime, sahne başına en çok 4-5 madde. Her sahnede tek fikir.
+- İyi bir video 5-10 sahne ve 20-60 saniyedir. En çok 20 sahne ve 90 saniye olabilir.
+- Videoda görsel, emoji, bağlantı ve kod görünmez; kullanma. Türkçe karakterleri kullan.
+- Kullanıcı yalnızca konuyu verdiyse tema, müzik, oran ve sahneleri sen seç; ona soru sorma.
+- Bloğun dışına en çok iki cümle yaz (ne hazırladığın ve "Videoyu oluştur'a bas"). Senaryoyu bir daha anlatma.
+`.trim();
+
+const VIDEO_COMPACT =
+    " Kullanıcı video isterse \"video yapamam\" deme: bir senaryo yaz. Biçim: ```sahne file=\"ad.mp4\" bloğu; en başta başlık:, tema: (neon, okyanus, gün batımı, orman, aurora, gece, kâğıt), " +
+    "müzik: (sakin, enerjik, epik), oran: (yatay, dikey, kare) satırları; sonra sahneler tek bir --- satırıyla ayrılır. " +
+    "Sahnede: \"# \" büyük başlık, \"## \" alt başlık, \"- \" madde, \"> \" alıntı, düz satır açıklama, isteğe bağlı \"süre: 4\". " +
+    "5-10 kısa sahne yaz; uygulama bunu gerçek videoya çevirir. Blok dışına en fazla bir cümle yaz.";
+
 function todayText(now = new Date()) {
 
     return `${now.toLocaleDateString("tr-TR", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}, saat ${now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -193,6 +244,8 @@ ${searchContext}`;
     }
 
     if (isFileRequest(userMessage)) prompt += `\n\n${FILE_DELIVERY_PROMPT}`;
+
+    if (isVideoRequest(userMessage)) prompt += `\n\n${VIDEO_PROMPT}`;
 
     if (memoryContext) {
 
@@ -237,6 +290,8 @@ export function buildCompactSystemPrompt({ memoryContext = "", searchContext = "
     prompt += buildPersonalizationBlock(personalization, { compact: true });
 
     if (isFileRequest(userMessage)) prompt += FILE_DELIVERY_COMPACT;
+
+    if (isVideoRequest(userMessage)) prompt += VIDEO_COMPACT;
 
     if (memoryContext) prompt += `\n\nKullanıcı hakkında bilinenler:\n${clip(memoryContext, 800)}`;
 

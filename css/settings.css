@@ -2969,3 +2969,198 @@
 
     border-color: rgba(248, 113, 113, 0.35);
 }
+
+
+/* ==========================================================
+   VİDEO STÜDYOSU (js/video/videoStudio.js)
+   Pencerenin başlığı, kapatma düğmesi, gövdesi ve seçenek düğmeleri
+   Görsel stüdyosunun sınıflarını (imgstudio-*) kullanır.
+   ========================================================== */
+
+#video-studio {
+    z-index: 2300;
+}
+
+.vidstudio-content {
+    max-width: 720px;
+}
+
+.vid-stage {
+    --vid-ratio: 1.7778;
+
+    position: relative;
+
+    flex: none;
+
+    width: min(100%, calc(50vh * var(--vid-ratio)));
+    margin: 0 auto;
+
+    overflow: hidden;
+
+    aspect-ratio: var(--vid-ratio);
+
+    border: 1px solid var(--line);
+    border-radius: 16px;
+
+    background: #05060a;
+}
+
+.vid-stage canvas,
+.vid-stage video {
+    position: absolute;
+    inset: 0;
+
+    display: block;
+
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain;
+}
+
+.vid-stage [hidden] {
+    display: none;
+}
+
+.vid-meta {
+    margin: 0;
+
+    color: var(--text-2);
+
+    font-size: 13px;
+    text-align: center;
+}
+
+.vid-strip {
+    display: flex;
+    flex: none;
+    gap: 10px;
+
+    padding: 2px 2px 8px;
+
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+
+    scroll-snap-type: x proximity;
+}
+
+.vid-thumb {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 5px;
+
+    padding: 5px;
+
+    border: 1px solid var(--line);
+    border-radius: 12px;
+
+    background: rgba(255, 255, 255, 0.04);
+
+    scroll-snap-align: start;
+
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.vid-thumb canvas {
+    display: block;
+
+    width: 118px;
+    height: auto;
+
+    border-radius: 8px;
+
+    background: #05060a;
+}
+
+.vid-thumb small {
+    color: var(--text-2);
+
+    font-size: 11.5px;
+    text-align: center;
+}
+
+.vid-thumb:hover,
+.vid-thumb:focus-visible {
+    border-color: var(--line-accent);
+}
+
+.vid-thumb:active {
+    transform: scale(0.97);
+}
+
+.vid-thumb.is-active {
+    border-color: var(--line-accent);
+
+    background: rgba(var(--accent-rgb), 0.2);
+}
+
+.vidstudio .imgstudio-chip {
+    align-items: center;
+    gap: 8px;
+}
+
+.vid-swatch {
+    flex: none;
+
+    width: 14px;
+    height: 14px;
+
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+}
+
+.vid-progress {
+    flex: none;
+
+    height: 8px;
+
+    overflow: hidden;
+
+    border-radius: 999px;
+
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.vid-progress.hidden {
+    display: none;
+}
+
+.vid-progress-bar {
+    display: block;
+
+    width: 0;
+    height: 100%;
+
+    border-radius: inherit;
+
+    background: linear-gradient(90deg, var(--accent), var(--accent-light));
+
+    transition: width 0.2s linear;
+}
+
+.vid-actions .message-choice-button {
+    display: inline-flex;
+    flex: 1 1 150px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.vid-actions .message-choice-button .ic {
+    flex: none;
+
+    width: 18px;
+    height: 18px;
+}
+
+.vid-actions .message-choice-button.hidden {
+    display: none;
+}
+
+@media (max-width: 520px) {
+
+    .vid-thumb canvas {
+        width: 104px;
+    }
+}

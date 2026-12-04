@@ -89,6 +89,7 @@ const APP_SHELL = [
     "./js/keySync.js",
     "./js/keyTools.js",
     "./js/keyWizard.js",
+    "./js/openrouterAuth.js",
     "./js/localModels.js",
     "./js/localPolicy.js",
     "./js/markdown.js",

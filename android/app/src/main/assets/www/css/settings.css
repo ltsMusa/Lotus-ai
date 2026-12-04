@@ -2446,6 +2446,15 @@
     transform: scale(0.98);
 }
 
+/* "OpenRouter ile bağlan": the one-tap way, across both columns. */
+.keywiz-card-main {
+    grid-column: 1 / -1;
+
+    border-color: var(--line-accent);
+
+    background: rgba(var(--accent-rgb), 0.12);
+}
+
 .keywiz-steps {
     display: grid;
     gap: 8px;

@@ -17,6 +17,7 @@ export const TEMPLATE_LIMITS = { name: 24, text: 4000, count: 30 };
 export const GROUPS = [
     { key: "yazi", label: "Yazı" },
     { key: "belge", label: "Belge" },
+    { key: "video", label: "Video" },
     { key: "kod", label: "Kod" },
     { key: "ogren", label: "Öğren ve planla" },
     { key: "benim", label: "Şablonlarım" }
@@ -54,6 +55,16 @@ export const BUILTIN_TEMPLATES = [
         text: "{kuruma} hitaben, {konu} hakkında resmî dilde bir dilekçe yaz ve PDF olarak ver." },
     { id: "butce", name: "bütçe", group: "belge", title: "Bütçe tablosu", hint: "Gelir, gider, kalan",
         text: "Aylık bütçe için gelir ve gider kalemlerini, toplamları ve kalan tutarı formüllerle hesaplayan bir Excel tablosu hazırla. Aylık gelirim: {tutar}" },
+
+    // ---- Video (the video studio makes a real video of the script Lotus writes: js/video/*)
+    { id: "video", name: "video", group: "video", title: "Tanıtım videosu", hint: "Müzikli, gerçek video dosyası",
+        text: "{konu} için {30} saniyelik, müzikli bir tanıtım videosu yap." },
+    { id: "reels", name: "reels", group: "video", title: "Dikey video (Reels, Shorts)", hint: "9:16, hızlı ve vurucu",
+        text: "{konu} hakkında dikey (9:16) bir Reels videosu yap: kısa ve vurucu sahneler, enerjik müzik." },
+    { id: "bilgivideo", name: "bilgivideo", group: "video", title: "Bilgi videosu", hint: "Sakin müzik, 6 sahne",
+        text: "{konu} konusunu 6 sahnede anlatan, sakin müzikli bir bilgi videosu yap." },
+    { id: "kutlama", name: "kutlama", group: "video", title: "Kutlama videosu", hint: "Kare, sıcak mesajlar",
+        text: "{isim} için kare (1:1) bir kutlama videosu yap: sıcak mesajlar, neşeli müzik." },
 
     // ---- Kod
     { id: "html", name: "html", group: "kod", title: "Web sayfası", hint: "Tek dosya, mobil uyumlu",

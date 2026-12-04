@@ -92,7 +92,8 @@ export async function downloadFile(name, code) {
 
 async function downloadZip(content) {
 
-    const cards = [...content.querySelectorAll('.file-card[data-state="ready"]')].slice(0, FILE_LIMITS.files);
+    // (a video card holds a script, not a file)
+    const cards = [...content.querySelectorAll('.file-card[data-state="ready"]:not([data-video])')].slice(0, FILE_LIMITS.files);
 
     const documents = cards.some(card => documentKind(card.dataset.name)) ? await loadDocuments().catch(() => null) : null;
 
@@ -129,7 +130,7 @@ async function downloadZip(content) {
 /** "Hepsini ZIP olarak indir" under a message that has two or more finished file cards. */
 function syncZipBar(content) {
 
-    const cards = content.querySelectorAll('.file-card[data-state="ready"]');
+    const cards = content.querySelectorAll('.file-card[data-state="ready"]:not([data-video])');
 
     const old = content.querySelector(":scope > .file-zip-bar");
 
@@ -190,6 +191,28 @@ async function onClick(event) {
     } else if (action === "preview") {
 
         openPreview(name, code);
+
+    } else if (action === "video") {
+
+        // The studio (drawing, music, recording) is loaded the first time a video card needs it.
+        button.disabled = true;
+
+        try {
+
+            const { openVideoStudio } = await import("./video/videoStudio.js");
+
+            await openVideoStudio({ source: code, name });
+
+        } catch (error) {
+
+            console.warn("Video studio could not open:", error);
+
+            showToast("Video stüdyosu açılamadı.", "error");
+
+        } finally {
+
+            button.disabled = false;
+        }
 
     } else if (action === "copy") {
 

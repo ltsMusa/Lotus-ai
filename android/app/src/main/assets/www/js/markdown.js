@@ -24,6 +24,7 @@
 import { escapeHtml, icon } from "./utils.js";
 import { copyText } from "./clipboard.js";
 import { describeFile, formatSize, isWorthDownloading, isPreviewable, hashText } from "./fileDelivery.js";
+import { describeScenes } from "./video/sceneModel.js";
 import { bindFileCards } from "./fileCards.js";
 
 const TRUSTED_IMAGE_HOSTS = ["image.pollinations.ai"];
@@ -549,7 +550,43 @@ const countRows = text => (text ? text.split("\n").filter(line => line.trim() &&
 
 const DOCUMENT_ICONS = { pdf: "file", docx: "file", xlsx: "sheet", pptx: "slides" };
 
+/** A video script is not downloaded: the card builds the video ("Videoyu oluştur" opens the studio). */
+function renderVideoCard(file, writing) {
+
+    const scenes = describeScenes(file.code);
+
+    const sub = writing
+        ? `Senaryo yazılıyor…${scenes ? ` ${esc(scenes)}` : ""}`
+        : [file.label, scenes].filter(Boolean).map(esc).join(" · ");
+
+    const actions = writing ? "" : `
+        <div class="file-card-actions">
+            <button class="file-card-button primary" type="button" data-file-action="video">${icon("video")}<span>Videoyu oluştur</span></button>
+            <button class="file-card-button" type="button" data-file-action="copy">${icon("copy")}<span>Kopyala</span></button>
+        </div>`;
+
+    const tail = writing
+        ? `<pre class="file-card-tail" aria-hidden="true">${esc(file.code.split("\n").slice(-3).map(line => line.slice(0, 110)).join("\n"))}</pre>`
+        : `<details class="file-card-code"><summary>Senaryoyu göster</summary><pre><code>${esc(file.code)}</code></pre></details>`;
+
+    return `
+        <div class="file-card" data-name="${esc(file.name)}" data-lang="${esc(file.lang)}" data-state="${writing ? "writing" : "ready"}" data-video="1">
+            <div class="file-card-head">
+                <span class="file-card-icon">${icon("video")}</span>
+                <span class="file-card-meta">
+                    <b class="file-card-name">${esc(file.name)}</b>
+                    <span class="file-card-sub">${sub}</span>
+                </span>
+            </div>
+            ${actions}
+            ${tail}
+        </div>
+    `;
+}
+
 function renderFileCard(file, writing) {
+
+    if (file.video) return renderVideoCard(file, writing);
 
     const isDocument = Boolean(file.document);
 

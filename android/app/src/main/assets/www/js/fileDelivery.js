@@ -72,7 +72,10 @@ const TYPES = [
     ["pdf", ["pdf"], "PDF belgesi", "pdf"],
     ["docx", ["docx", "doc", "word"], "Word belgesi", "docx"],
     ["xlsx", ["xlsx", "xls", "excel"], "Excel tablosu", "xlsx"],
-    ["pptx", ["pptx", "ppt", "powerpoint"], "PowerPoint sunumu", "pptx"]
+    ["pptx", ["pptx", "ppt", "powerpoint"], "PowerPoint sunumu", "pptx"],
+    // Video: the block holds a scene script ("```sahne file=tanitim.mp4"); js/video/videoStudio.js records the real video.
+    ["sahne", ["sahne", "sahneler", "video", "videosahne", "lotus-video"], "Video senaryosu", "mp4"],
+    ["webm", ["mp4", "webm"], "Video senaryosu", "mp4"]
 ];
 
 const BY_ALIAS = new Map();
@@ -102,7 +105,9 @@ const EXACT_MIME = {
     pdf: "application/pdf",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    mp4: "video/mp4",
+    webm: "video/webm"
 };
 
 /** The four file types that are built from a text block rather than saved as written. */
@@ -115,6 +120,12 @@ export function documentKind(name) {
 
     return DOCUMENT_EXTENSIONS.includes(ext) ? ext : "";
 }
+
+/** The two file types a video script is named after (the real file is MP4 or WebM, whichever this device can record). */
+export const VIDEO_EXTENSIONS = ["mp4", "webm"];
+
+/** true when the name is a video ("tanitim.mp4"): the block holds a scene script, not the video itself. */
+export const isVideoName = name => VIDEO_EXTENSIONS.includes(extensionOf(name));
 
 export function extensionOf(name) {
 
@@ -193,6 +204,8 @@ export function guessFileName(lang, code = "") {
     const info = languageInfo(lang);
 
     if (info && DOCUMENT_EXTENSIONS.includes(info.key)) return `${{ pdf: "belge", docx: "belge", xlsx: "tablo", pptx: "sunum" }[info.key]}.${info.key}`;
+
+    if (info?.key === "sahne" || info?.key === "webm") return "video.mp4";
 
     const text = String(code ?? "");
 
@@ -384,24 +397,30 @@ export function describeFile(info, body) {
 
     const named = explicit ? withExtension(explicit, lang) : "";
 
-    const name = named || guessFileName(lang, code);
+    let name = named || guessFileName(lang, code);
+
+    // "```sahne" is always a video script, whatever it is named ("tanitim.txt" becomes "tanitim.mp4").
+    const video = isVideoName(name) || languageInfo(lang)?.key === "sahne";
+
+    if (video && !isVideoName(name)) name = `${name.replace(/\.[A-Za-z0-9]{1,8}$/, "")}.mp4`;
 
     // "```markdown file=rapor.pdf": the name's extension says what the file is, not the code's language.
     const kind = documentKind(name);
 
-    const type = kind ? languageInfo(kind) : (languageInfo(lang) ?? languageInfo(extensionOf(name)));
+    const type = video ? languageInfo("sahne") : kind ? languageInfo(kind) : (languageInfo(lang) ?? languageInfo(extensionOf(name)));
 
     return {
         name,
-        explicit: Boolean(explicit),
+        explicit: Boolean(explicit) || video,
         lang,
         label: type?.label || (lang ? lang : "Metin"),
         mime: mimeForName(name),
         code,
         bytes: byteLength(code),
         lines: countLines(code),
-        previewable: isPreviewable(name) || Boolean(kind),
-        document: kind
+        previewable: !video && (isPreviewable(name) || Boolean(kind)),
+        document: kind,
+        video
     };
 }
 

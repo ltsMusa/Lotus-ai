@@ -116,6 +116,8 @@ bilgisi silinir.
 | Sesle yazma / sesli okuma | Telefonun/tarayıcının konuşma servisi (cihaza göre Google dahil) | Ses |
 | İlk kez Lotus Mini indirirken | Hugging Face | Yalnızca model dosyası indirilir; mesajların gitmez |
 
+**Video stüdyosu:** Videoyu Lotus senin cihazında çizer, müziğini cihazında üretir ve cihazında kaydeder. Hiçbir görsel, ses ya da video sunucuya gitmez. Yapay zekâ sağlayıcısına yalnızca video isteğin ve modelin yazdığı sahne metni (sohbetin bir parçası olarak) gider. Videonun kendisi sohbete kaydedilmez; sohbette yalnızca senaryo metni durur. Videoyu "İndir" dersen dosya cihazına kaydedilir.
+
 Bu hizmetlerin kendi gizlilik politikaları geçerlidir. Web aramasını ve sunucu kullanımını Ayarlar'dan kapatabilirsin.
 
 ## Silme

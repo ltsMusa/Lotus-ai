@@ -24,7 +24,7 @@ import { THEMES } from "./themeList.js";
 import Notify from "./notify.js";
 import { hasNative } from "./nativeBridge.js";
 import KeySync from "./keySync.js";
-import { openKeyWizard } from "./keyWizard.js";
+import { openKeyWizard, isAutoOpenEnabled, setAutoOpenEnabled } from "./keyWizard.js";
 import { GEMINI_IMAGE_MODEL } from "./imagePolicy.js";
 import { createBackup, inspectBackup, applyRestore, restoreResultText, savedWhere } from "./dataTools.js";
 import { renderPoolSection, bindPoolSection } from "./keyPoolUI.js";
@@ -136,6 +136,8 @@ function renderKeyWizardBlock() {
         </p>
 
         <button id="settings-keywizard-button" class="settings-inline-button" type="button">Sihirbazı aç</button>
+
+        ${toggleRow("settings-keywiz-auto", "Giriş yapmamışsam ve anahtar yoksa sihirbazı kendiliğinden aç", isAutoOpenEnabled())}
 
         ${syncRow}
 
@@ -944,6 +946,8 @@ function bindPanelEvents(container, key) {
         });
 
         container.querySelector("#settings-keywizard-button")?.addEventListener("click", () => openKeyWizard());
+
+        container.querySelector("#settings-keywiz-auto")?.addEventListener("change", event => setAutoOpenEnabled(event.target.checked));
 
         bindPoolSection(container);
 

@@ -50,11 +50,19 @@ import {
     maskKey,
     testKey,
     hasAnyKey,
+    hasStoredSession,
+    shouldAutoOpenWizard,
     shouldOfferWizard
 } from "./keyTools.js";
 import { classifyKey } from "./keyPoolPolicy.js";
 
 const OFFERED_KEY = "lotus_keywiz_offered";
+
+/** When an automatically opened wizard was last closed without a key (it then stays away a while). */
+const AUTO_DISMISSED_KEY = "lotus_keywiz_auto_dismissed";
+
+/** "0" = the person turned the automatic opening off (Settings → Yapay Zekâ). */
+const AUTO_ENABLED_KEY = "lotus_keywiz_auto";
 
 const CLIPBOARD_POLL_MS = 1500;
 
@@ -91,6 +99,7 @@ function freshState(options = {}) {
         // choose | wait | found | testing | error | done
         // OpenRouter: code (paste the code) | codeFound | connecting | orError
         step: "choose",
+        auto: Boolean(options.auto), // opened by itself (signed out, no key), not by a tap
         provider: null,
         key: "",
         code: "",
@@ -110,6 +119,26 @@ function freshState(options = {}) {
 }
 
 export const isKeyWizardOpen = () => Boolean(wiz);
+
+export const isAutoOpenEnabled = () => recall(AUTO_ENABLED_KEY) !== "0";
+
+export function setAutoOpenEnabled(enabled) {
+
+    remember(AUTO_ENABLED_KEY, enabled ? "1" : "0");
+}
+
+/** Signed in now, or a saved session is waiting for the library to restore it. */
+function signedInNow() {
+
+    try {
+
+        return KeySync.isSignedIn() || hasStoredSession(localStorage);
+
+    } catch {
+
+        return KeySync.isSignedIn();
+    }
+}
 
 const label = provider => KEY_PROVIDERS[provider]?.label ?? (provider === "openrouter" ? "OpenRouter" : "");
 
@@ -205,10 +234,14 @@ const VIEWS = {
 
     choose() {
 
+        const signedOut = !signedInNow();
+
+        const lead = wiz.auto && signedOut
+            ? "Henüz giriş yapmadın ve kendi anahtarın yok. İkisinden biri yeter: aşağıdan ücretsiz bir anahtarı bir dakikada bağla ya da hesabınla giriş yap."
+            : "Lotus’u kendi ücretsiz yapay zekâ anahtarınla çalıştıralım. Yaklaşık bir dakika sürer.";
+
         return `
-            <p class="keywiz-lead">
-                Lotus’u kendi ücretsiz yapay zekâ anahtarınla çalıştıralım. Yaklaşık bir dakika sürer.
-            </p>
+            <p class="keywiz-lead">${lead}</p>
             <div class="keywiz-choices">
                 <button type="button" class="keywiz-card keywiz-card-main" data-action="openrouter">
                     <strong>OpenRouter ile bağlan</strong>
@@ -224,8 +257,12 @@ const VIEWS = {
                 </button>
             </div>
             <p class="keywiz-hint">OpenRouter’da onay verdiğinde anahtar senin OpenRouter hesabında oluşur; istediğin zaman oradan silebilirsin.</p>
+            ${signedOut ? `<button type="button" class="keywiz-link" data-action="sign-in">Hesabım var, giriş yap</button>` : ""}
             <button type="button" class="keywiz-link" data-action="manual">Anahtarım zaten var, yapıştıracağım</button>
-            <button type="button" class="keywiz-link" data-action="close">Şimdi değil</button>
+            <div class="keywiz-linkrow">
+                <button type="button" class="keywiz-link" data-action="close">Şimdi değil</button>
+                ${wiz.auto ? `<button type="button" class="keywiz-link" data-action="auto-off">Bir daha açma</button>` : ""}
+            </div>
         `;
     },
 
@@ -757,6 +794,22 @@ async function handleAction(action, data) {
         case "close":
             return close();
 
+        case "sign-in": {
+
+            close();
+
+            const { Auth } = await import("./auth.js");
+
+            return Auth.openAuthModal("login");
+        }
+
+        case "auto-off":
+            setAutoOpenEnabled(false);
+
+            close();
+
+            return showToast("Tamam, kendiliğinden açmayacağım. İstersen Ayarlar → Yapay Zekâ’dan tekrar açarsın.", "info", 6000);
+
         case "pick":
             return startFlow(data.provider);
 
@@ -910,6 +963,9 @@ export function close() {
 
     if (!wiz) return;
 
+    // Closed without a key: don't come back by itself for a while.
+    if (wiz.auto && wiz.step !== "done") remember(AUTO_DISMISSED_KEY, Date.now());
+
     stopWatching();
 
     document.removeEventListener("keydown", wiz.onKeydown);
@@ -943,6 +999,47 @@ function offerAfterSignIn() {
     );
 }
 
+// ----------------------------------------------------------
+// Opening by itself: signed out and no key (shouldAutoOpenWizard)
+// ----------------------------------------------------------
+
+const AUTO_SETTLE_MS = 700;
+const AUTO_GIVE_UP_MS = 12000;
+
+function autoOpenDecision() {
+
+    return shouldAutoOpenWizard({
+        signedIn: signedInNow(),
+        hasKey: hasAnyKey(config.providers),
+        routeMode: config.routeMode,
+        enabled: isAutoOpenEnabled(),
+        lastDismissAt: Number(recall(AUTO_DISMISSED_KEY)),
+        // Never on top of anything else: the splash, another window, this wizard, a connection under way.
+        busy: Boolean(wiz)
+            || Boolean(document.getElementById("splash-screen"))
+            || Boolean(document.querySelector(".modal:not(.hidden)"))
+            || Boolean(readPending())
+    });
+}
+
+/** Waits for the splash screen to be gone and the page to settle, then decides once. */
+function scheduleAutoOpen() {
+
+    const startedAt = Date.now();
+
+    const attempt = () => {
+
+        const decision = autoOpenDecision();
+
+        // "busy" may pass (the splash leaves in a moment); everything else is final for this start.
+        if (decision.reason === "busy" && Date.now() - startedAt < AUTO_GIVE_UP_MS) return window.setTimeout(attempt, 500);
+
+        if (decision.open) openKeyWizard({ auto: true });
+    };
+
+    window.setTimeout(attempt, AUTO_SETTLE_MS);
+}
+
 export function initKeyWizard() {
 
     if (initKeyWizard.done) return;
@@ -951,6 +1048,9 @@ export function initKeyWizard() {
 
     // Back from OpenRouter's page (web): finish the connection.
     handleReturn();
+
+    // Signed out with no key: open the wizard by itself (after the splash, never over another window).
+    scheduleAutoOpen();
 
     // "Back" from OpenRouter restores the page as it was left (spinner and all).
     window.addEventListener("pageshow", event => {

@@ -308,6 +308,79 @@ export function shouldOfferWizard({ signedIn = false, hasKey = false, lastOfferA
     return true;
 }
 
+// ----------------------------------------------------------
+// When to open the wizard by itself (signed out AND no key)
+// ----------------------------------------------------------
+
+/** After the user closes an automatically opened wizard it stays away this long. */
+export const AUTO_SNOOZE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Does this device hold a saved Supabase session? Read straight from storage so
+ * the answer is there at start-up — the library that restores the session loads
+ * later, and a signed-in user must not be taken for a signed-out one meanwhile.
+ * An expired access token still counts: the refresh token renews it.
+ * @param {{ length: number, key(index: number): string|null, getItem(key: string): string|null }} storage
+ */
+export function hasStoredSession(storage) {
+
+    try {
+
+        for (let index = 0; index < storage.length; index += 1) {
+
+            const name = storage.key(index);
+
+            if (!name || !/^sb-[a-z0-9]+-auth-token$/.test(name)) continue;
+
+            const value = JSON.parse(storage.getItem(name));
+
+            const session = value?.currentSession ?? value;
+
+            if (session?.refresh_token || session?.access_token) return true;
+        }
+
+    } catch {
+
+        // storage blocked or the value is not JSON: treat as "no session saved"
+    }
+
+    return false;
+}
+
+/**
+ * Signed out and no key of their own → the wizard opens by itself (once, and it
+ * backs off for a while when closed). Never over anything else on screen, never
+ * for someone who chose on-device only, never once they turned it off.
+ * @returns {{ open: boolean, reason: string }}
+ */
+export function shouldAutoOpenWizard({
+    signedIn = false,
+    hasKey = false,
+    routeMode = "auto",
+    enabled = true,
+    lastDismissAt = 0,
+    now = Date.now(),
+    busy = false,
+    snoozeMs = AUTO_SNOOZE_MS
+} = {}) {
+
+    if (!enabled) return { open: false, reason: "disabled" };
+
+    if (signedIn) return { open: false, reason: "signed-in" };
+
+    if (hasKey) return { open: false, reason: "has-key" };
+
+    if (routeMode === "local") return { open: false, reason: "local-only" };
+
+    if (busy) return { open: false, reason: "busy" };
+
+    const last = Number(lastDismissAt);
+
+    if (Number.isFinite(last) && last > 0 && now >= last && now - last < snoozeMs) return { open: false, reason: "snoozed" };
+
+    return { open: true, reason: "open" };
+}
+
 /** The clipboard held `text` when the user left for the key page — a key already in there is old news. */
 export function freshCandidate(text, baselineText, prefer = null) {
 

@@ -850,7 +850,8 @@ img {
 }
 
 #attach-button,
-#voice-button {
+#voice-button,
+#live-button {
     color: var(--text-2);
 
     transition:
@@ -860,13 +861,15 @@ img {
 }
 
 #attach-button:hover,
-#voice-button:hover {
+#voice-button:hover,
+#live-button:hover {
     color: var(--accent-light);
     background: rgba(var(--accent-rgb), 0.14);
 }
 
 #attach-button:active,
-#voice-button:active {
+#voice-button:active,
+#live-button:active {
     transform: scale(0.9);
 }
 

@@ -21,6 +21,10 @@ const Speech = {
     listening: false,
     onResult: null,
 
+    // The live voice chat (js/live/) reads the answers itself: while it runs, the
+    // "read answers aloud" path stays silent so nothing is said twice.
+    suspended: false,
+
     // ------------------------------------------------------
     // SPEECH TO TEXT
     // ------------------------------------------------------
@@ -112,7 +116,7 @@ const Speech = {
 
     speak(text) {
 
-        if (!config.voice.ttsEnabled) return;
+        if (this.suspended || !config.voice.ttsEnabled) return;
 
         const spoken = plainSpeech(text);
 

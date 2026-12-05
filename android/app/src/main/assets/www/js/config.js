@@ -52,7 +52,12 @@ const DEFAULTS = {
         sttEnabled: true,
         ttsEnabled: false,
         language: "tr-TR",
-        rate: 1
+        rate: 1,
+
+        // Canlı sesli sohbet (js/live/): which listener ("auto" | "browser" | "whisper")
+        // and whether the person can interrupt Lotus by speaking (best with headphones).
+        liveEngine: "auto",
+        bargeIn: false
     },
 
     // When true (the default), chat requests go through /api/chat

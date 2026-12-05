@@ -280,6 +280,9 @@ class ChatManager {
         // js/statusIndicator.js watches this class to update the
         // header's "Hazır"/"Yazıyor..." badge without an import cycle.
         document.body.classList.toggle("lotus-generating", isGenerating);
+
+        // The live voice chat (js/live/) takes its turns from these.
+        document.dispatchEvent(new CustomEvent("lotus:generating", { detail: { generating: isGenerating } }));
     }
 
     stopGenerating() {
@@ -476,6 +479,8 @@ class ChatManager {
 
             if (speak) Speech.speak(text);
         }
+
+        if (speak || isError) document.dispatchEvent(new CustomEvent("lotus:reply-final", { detail: { text, error: isError } }));
 
         return message;
     }
@@ -769,6 +774,8 @@ class ChatManager {
         // (and janky on phones) — coalesce to one render per frame.
         element._pendingText = fullText;
 
+        document.dispatchEvent(new CustomEvent("lotus:reply-stream", { detail: { text: stripThinking(fullText) } }));
+
         if (element._frame) return;
 
         element._frame = requestAnimationFrame(() => {
@@ -840,6 +847,8 @@ class ChatManager {
 
         Speech.speak(fullText);
 
+        document.dispatchEvent(new CustomEvent("lotus:reply-final", { detail: { text: fullText } }));
+
         this.scrollToBottom();
     }
 
@@ -856,6 +865,9 @@ class ChatManager {
         const headline = reason === "no-provider"
             ? "Henüz bağlı bir yapay zekâ sağlayıcısı yok."
             : "Limit doldu. Bağlı yapay zekâ sağlayıcılarının kullanım hakkı şu an bitti.";
+
+        // The live voice chat says it out loud (the screen is behind its window).
+        document.dispatchEvent(new CustomEvent("lotus:reply-final", { detail: { text: headline, error: true } }));
 
         const hasLocal = this.apiManager.localBackends().length > 0;
 

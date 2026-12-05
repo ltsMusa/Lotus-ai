@@ -1,0 +1,337 @@
+/* =========================================================
+   Lotus AI - Canlı sesli sohbet (js/live/liveVoice.js)
+   A full-screen window with a living orb: it breathes while it
+   listens, ripples while it hears you, turns while it thinks and
+   pulses while it speaks. --live-level (0–1) follows the microphone.
+   ========================================================= */
+
+.live-voice {
+    position: fixed;
+    inset: 0;
+    z-index: 5500; /* above the windows, below the toasts (6000) */
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
+
+    color: var(--text);
+
+    background: var(--bg);
+
+    backdrop-filter: blur(22px) saturate(1.2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.2);
+
+    animation: live-in 0.35s var(--ease-out, ease-out);
+}
+
+@supports (background: color-mix(in srgb, red, blue)) {
+
+    .live-voice {
+        background:
+            radial-gradient(120% 70% at 50% 38%, rgba(var(--accent-rgb), 0.22), transparent 62%),
+            radial-gradient(90% 60% at 50% 100%, rgba(var(--pink-rgb), 0.16), transparent 70%),
+            color-mix(in srgb, var(--bg) 93%, transparent);
+    }
+}
+
+@keyframes live-in {
+    from { opacity: 0; transform: scale(1.03); }
+    to   { opacity: 1; transform: none; }
+}
+
+body.live-voice-open {
+    overflow: hidden;
+}
+
+.live-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    width: 100%;
+    max-width: 560px;
+}
+
+.live-engine {
+    padding: 5px 11px;
+
+    color: var(--text-2);
+
+    font-size: 12px;
+    letter-spacing: 0.02em;
+
+    border: 1px solid var(--line);
+    border-radius: 999px;
+
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.live-icon-button {
+    display: grid;
+    place-items: center;
+
+    width: 42px;
+    height: 42px;
+
+    color: var(--text-2);
+
+    border: 1px solid var(--line);
+    border-radius: 50%;
+
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.live-icon-button:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- the orb ---------- */
+
+.live-orb {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    flex: none;
+
+    width: min(58vw, 250px);
+    height: min(58vw, 250px);
+
+    margin: auto 0 18px;
+
+    border: 0;
+    border-radius: 50%;
+
+    background: none;
+
+    cursor: pointer;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+.live-orb-core {
+    position: absolute;
+    inset: 14%;
+
+    border-radius: 50%;
+
+    background:
+        radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 34%),
+        var(--grad);
+
+    box-shadow:
+        0 0 60px rgba(var(--accent-rgb), 0.55),
+        0 0 140px rgba(var(--pink-rgb), 0.3),
+        inset 0 -14px 34px rgba(0, 0, 0, 0.28);
+
+    transform: scale(calc(1 + var(--live-level, 0) * 0.34));
+    transition: transform 0.09s linear, filter 0.4s ease;
+}
+
+.live-orb-ring {
+    position: absolute;
+    inset: 4%;
+
+    border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+    border-radius: 50%;
+
+    opacity: 0;
+}
+
+.live-orb-ring-2 {
+    inset: -6%;
+    border-color: rgba(var(--pink-rgb), 0.45);
+}
+
+/* listening: slow breathing */
+.live-voice[data-phase="listening"] .live-orb-core,
+.live-voice[data-phase="starting"] .live-orb-core {
+    animation: live-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes live-breathe {
+    0%, 100% { filter: brightness(0.92); }
+    50%      { filter: brightness(1.12); }
+}
+
+/* hearing you: rings travel outwards */
+.live-voice[data-phase="hearing"] .live-orb-ring {
+    animation: live-ripple 1.5s ease-out infinite;
+}
+
+.live-voice[data-phase="hearing"] .live-orb-ring-2 {
+    animation-delay: 0.5s;
+}
+
+@keyframes live-ripple {
+    0%   { opacity: 0.8; transform: scale(0.84); }
+    100% { opacity: 0;   transform: scale(1.22); }
+}
+
+/* writing it out / thinking: the orb turns and dims a little */
+.live-voice[data-phase="transcribing"] .live-orb-core,
+.live-voice[data-phase="thinking"] .live-orb-core {
+    animation: live-think 1.6s linear infinite;
+    filter: saturate(0.85) brightness(0.95);
+}
+
+@keyframes live-think {
+    from { transform: rotate(0deg) scale(0.96); }
+    to   { transform: rotate(360deg) scale(0.96); }
+}
+
+/* speaking: a steady pulse, and a ring on every beat */
+.live-voice[data-phase="speaking"] .live-orb-core {
+    animation: live-speak 0.9s ease-in-out infinite;
+}
+
+.live-voice[data-phase="speaking"] .live-orb-ring {
+    animation: live-ripple 1.8s ease-out infinite;
+}
+
+.live-voice[data-phase="speaking"] .live-orb-ring-2 {
+    animation-delay: 0.9s;
+}
+
+@keyframes live-speak {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.1); }
+}
+
+.live-voice.is-muted .live-orb-core {
+    filter: grayscale(0.85) brightness(0.7);
+    animation: none;
+}
+
+.live-voice[data-phase="error"] .live-orb-core {
+    filter: grayscale(0.7) brightness(0.75);
+    animation: none;
+}
+
+/* ---------- text ---------- */
+
+.live-status {
+    margin: 0 0 14px;
+
+    color: var(--text);
+
+    font-family: var(--font-display, "Cormorant Garamond", serif);
+    font-size: clamp(22px, 5.4vw, 30px);
+    text-align: center;
+}
+
+.live-lines {
+    flex: 1 1 auto;
+
+    width: 100%;
+    max-width: 560px;
+    min-height: 96px;
+    max-height: 30vh;
+
+    overflow-y: auto;
+}
+
+.live-lines p {
+    margin: 0 0 8px;
+
+    font-size: 15.5px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.live-you {
+    color: var(--text-2);
+}
+
+.live-lotus {
+    color: var(--accent-light);
+}
+
+.live-actions {
+    display: flex;
+    gap: 12px;
+
+    margin-top: 12px;
+}
+
+.live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    min-height: 46px;
+    padding: 0 20px;
+
+    color: var(--text);
+
+    font-size: 14.5px;
+
+    border: 1px solid var(--line);
+    border-radius: 999px;
+
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.live-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.live-pill[aria-pressed="true"] {
+    border-color: rgba(var(--pink-rgb), 0.6);
+    background: rgba(var(--pink-rgb), 0.18);
+}
+
+.live-pill-end {
+    color: #fff;
+
+    border-color: transparent;
+
+    background: linear-gradient(135deg, #e11d48, #be185d);
+}
+
+.live-hint {
+    min-height: 20px;
+    margin: 12px 0 0;
+
+    color: var(--text-3, var(--text-2));
+
+    font-size: 12.5px;
+    text-align: center;
+}
+
+.live-link {
+    color: var(--accent-light);
+
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    border: 0;
+
+    background: none;
+}
+
+@media (max-height: 560px) {
+
+    .live-orb {
+        width: 120px;
+        height: 120px;
+        margin: 6px 0 8px;
+    }
+
+    .live-lines {
+        min-height: 60px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .live-voice,
+    .live-voice * {
+        animation: none !important;
+        transition: none !important;
+    }
+}

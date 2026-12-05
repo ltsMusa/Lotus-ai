@@ -296,6 +296,25 @@ function renderVoicePanel() {
             Sesli yazma ve okuma, tarayıcının/telefonun kendi ses motorunu kullanır; desteklenmeyen
             cihazlarda ilgili düğme çalışmaz.
         </p>
+
+        ${section("Canlı sesli sohbet", "Mesaj çubuğundaki dalga düğmesiyle eller serbest konuş.")}
+
+        <label class="settings-field">
+            <span>Dinleme motoru</span>
+            <select id="settings-live-engine">
+                <option value="auto" ${config.voice.liveEngine === "auto" ? "selected" : ""}>Otomatik (önerilen)</option>
+                <option value="browser" ${config.voice.liveEngine === "browser" ? "selected" : ""}>Tarayıcının ses tanıması</option>
+                <option value="whisper" ${config.voice.liveEngine === "whisper" ? "selected" : ""}>Groq Whisper (Groq anahtarı gerekir)</option>
+            </select>
+        </label>
+
+        ${toggleRow("settings-live-barge", "Konuşurken araya girebileyim (kulaklıkla iyi çalışır)", config.voice.bargeIn === true)}
+
+        <p class="settings-note">
+            Mesaj çubuğundaki dalga düğmesi canlı sohbeti açar: konuşursun, Lotus yanıtlar ve sesli okur.
+            Araya girme yalnızca Whisper motorunda çalışır; hoparlörde Lotus’un kendi sesini duymasın diye
+            kulaklık önerilir. Tarayıcı motorunda küreye dokunarak durdurursun.
+        </p>
     `);
 }
 
@@ -1056,6 +1075,16 @@ function bindPanelEvents(container, key) {
         container.querySelector("#settings-tts-toggle")?.addEventListener("change", event => {
 
             config.setVoice({ ttsEnabled: event.target.checked });
+        });
+
+        container.querySelector("#settings-live-engine")?.addEventListener("change", event => {
+
+            config.setVoice({ liveEngine: event.target.value });
+        });
+
+        container.querySelector("#settings-live-barge")?.addEventListener("change", event => {
+
+            config.setVoice({ bargeIn: event.target.checked });
         });
     }
 

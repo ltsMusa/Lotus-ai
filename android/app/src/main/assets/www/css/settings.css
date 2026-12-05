@@ -2486,6 +2486,12 @@
     justify-content: center;
 }
 
+.keywiz-linkrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+}
+
 .keywiz-link {
     align-self: flex-start;
 

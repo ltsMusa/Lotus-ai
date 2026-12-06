@@ -19,6 +19,8 @@ import LocalAI from "./providers/local.js";
 import { getLocalModel, formatBytes, LOCAL_MODEL_NAME } from "./localModels.js";
 import { consumeAttachments, hasAttachment } from "./attachments.js";
 import { shouldSearch, searchWeb, getLastSearchProvider } from "./webSearch.js";
+import { parseResearchMessage, withSources } from "./research/researchPolicy.js";
+import { researchForChat } from "./research/research.js";
 import { generateImage } from "./imageGen.js";
 import { imagePromptFromMessage, historyText } from "./imagePolicy.js";
 import { escapeHtml, stripThinking, icon } from "./utils.js";
@@ -1196,6 +1198,7 @@ class ChatManager {
 
         let streamingElement = null;
         let latestText = "";
+        let researchCard = null; // the progress card of a deep research (js/research/)
 
         try {
 
@@ -1219,13 +1222,63 @@ class ChatManager {
 
             let searchContext = "";
             let searchProvider = "";
+            let researchUsed = null;
+            let researchStats = null;
 
             const hasImages = Boolean(lastUser.images?.length);
 
             const wantsSearch = !staysOnDevice && !hasImages &&
                 (lastUser.forceSearch || (config.webSearchEnabled && shouldSearch(lastUser.content)));
 
-            if (wantsSearch) {
+            // "🔬 Derin araştırma: …" — plan, search, read and reflect first (a card shows how it goes);
+            // the sources it collected go to the model as one dossier.
+            const research = !staysOnDevice && !hasImages ? parseResearchMessage(lastUser.content) : null;
+
+            if (research) {
+
+                this.hideTyping();
+
+                try {
+
+                    const outcome = await researchForChat({
+                        topic: research.topic,
+                        depth: research.depth,
+                        apiManager: this.apiManager,
+                        controller,
+                        container: this.chat,
+                        isStale
+                    });
+
+                    researchCard = outcome.card;
+
+                    if (outcome.used.length) {
+
+                        searchContext = outcome.text;
+                        researchUsed = outcome.used;
+                        researchStats = outcome.stats;
+                        searchProvider = "Derin araştırma";
+
+                        this.scrollToBottom();
+
+                    } else {
+
+                        researchCard = null;
+
+                        showToast("Derin araştırma kaynak bulamadı — yanıt modelin kendi bilgisine dayanıyor.", "info", 6000);
+                    }
+
+                } catch (error) {
+
+                    if (error.code === "STALE") return;
+
+                    throw error;
+                }
+
+                if (isStale()) return;
+
+                this.showTyping("Rapor yazılıyor...");
+
+            } else if (wantsSearch) {
 
                 this.showTyping("Web'de aranıyor...");
 
@@ -1272,6 +1325,8 @@ class ChatManager {
                 if (!streamingElement) {
 
                     this.hideTyping();
+
+                    researchCard?.finish();
 
                     streamingElement = this.createStreamingMessage();
                 }
@@ -1329,6 +1384,8 @@ class ChatManager {
             this.hideTyping();
             this.setGenerating(false);
 
+            if (result.limitReached || result.error) researchCard?.finish();
+
             if (result.limitReached) {
 
                 streamingElement?.remove();
@@ -1349,13 +1406,18 @@ class ChatManager {
                 return;
             }
 
+            researchCard?.finish();
+
+            // The sources under a research report come from what was really read — never from the model's memory.
+            const finalText = researchUsed ? withSources(result.text, researchUsed, researchStats) : result.text;
+
             if (streamingElement) {
 
-                this.finalizeStreamingMessage(streamingElement, result.text, { searchProvider, route: result.route });
+                this.finalizeStreamingMessage(streamingElement, finalText, { searchProvider, route: result.route });
 
             } else {
 
-                this.addAIMessage(result.text, { searchProvider, route: result.route });
+                this.addAIMessage(finalText, { searchProvider, route: result.route });
             }
 
             // Only shows when the app is not on screen (see notifyPolicy.js).
@@ -1367,11 +1429,15 @@ class ChatManager {
 
                 streamingElement?.remove();
 
+                researchCard?.remove();
+
                 return;
             }
 
             this.hideTyping();
             this.setGenerating(false);
+
+            researchCard?.finish();
 
             // User pressed Stop — no error bubble. Keep whatever text
             // already streamed in as the final answer (ChatGPT-style),

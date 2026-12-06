@@ -22,7 +22,7 @@
 
 const MAX_CHARS = 8000;
 
-export async function fetchPageText(rawUrl) {
+export async function fetchPageText(rawUrl, { signal = null, maxChars = MAX_CHARS, timeoutMs = 0 } = {}) {
 
     let url;
 
@@ -42,34 +42,70 @@ export async function fetchPageText(rawUrl) {
     // needed on our end.
     const readerUrl = `https://r.jina.ai/${url.toString()}`;
 
+    // The research reads many pages: each gets its own time limit and listens to the Stop button too.
+    const own = timeoutMs > 0 ? new AbortController() : null;
+
+    const timer = own ? setTimeout(() => own.abort(), timeoutMs) : null;
+
+    const onAbort = () => own?.abort();
+
+    if (own && signal) {
+
+        if (signal.aborted) own.abort();
+
+        else signal.addEventListener("abort", onAbort, { once: true });
+    }
+
     let response;
+
+    let text;
 
     try {
 
-        response = await fetch(readerUrl);
+        try {
 
-    } catch (error) {
+            response = await fetch(readerUrl, { signal: own?.signal ?? signal ?? undefined });
 
-        throw new Error("Sayfaya ulaşılamadı. İnterneti kontrol et veya farklı bir link dene.");
+        } catch (error) {
+
+            if (signal?.aborted) throw Object.assign(new Error("Durduruldu."), { code: "ABORTED" });
+
+            throw new Error(own?.signal.aborted ? "Sayfa zamanında açılmadı." : "Sayfaya ulaşılamadı. İnterneti kontrol et veya farklı bir link dene.");
+        }
+
+        if (!response.ok) {
+
+            throw new Error(`Sayfa alınamadı (${response.status}). Link doğru mu?`);
+        }
+
+        try {
+
+            text = (await response.text()).trim();
+
+        } catch {
+
+            if (signal?.aborted) throw Object.assign(new Error("Durduruldu."), { code: "ABORTED" });
+
+            throw new Error("Sayfa zamanında açılmadı.");
+        }
+
+    } finally {
+
+        clearTimeout(timer);
+
+        signal?.removeEventListener("abort", onAbort);
     }
-
-    if (!response.ok) {
-
-        throw new Error(`Sayfa alınamadı (${response.status}). Link doğru mu?`);
-    }
-
-    const text = (await response.text()).trim();
 
     if (!text) {
 
         throw new Error("Sayfadan okunabilir bir metin çıkarılamadı.");
     }
 
-    const truncated = text.length > MAX_CHARS;
+    const truncated = text.length > maxChars;
 
     return {
         url: url.toString(),
-        text: truncated ? text.slice(0, MAX_CHARS) : text,
+        text: truncated ? text.slice(0, maxChars) : text,
         truncated
     };
 }

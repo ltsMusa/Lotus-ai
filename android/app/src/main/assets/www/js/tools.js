@@ -20,10 +20,29 @@
 import chatManager from "./chat.js";
 import { fetchPageText } from "./webAnalyze.js";
 import { icon } from "./utils.js";
+import { researchMessage, DEPTHS, DEFAULT_DEPTH } from "./research/researchPolicy.js";
 
 const $ = id => document.getElementById(id);
 
 const MAX_PASTED_CHARS = 12000;
+
+const DEPTH_STORE = "lotus_research_depth_v1";
+
+const depthLabel = depth => `${depth.label} — ${depth.hint}`;
+
+function savedDepth() {
+
+    try {
+
+        const key = localStorage.getItem(DEPTH_STORE);
+
+        return DEPTHS[key] ? key : DEFAULT_DEPTH;
+
+    } catch {
+
+        return DEFAULT_DEPTH;
+    }
+}
 
 // The submit handler of the form that is currently on screen. One
 // keydown listener (bound once in init) calls it — binding a listener
@@ -168,6 +187,26 @@ const TOOLS = {
             const text = query.trim();
 
             return { prompt: text, options: { forceSearch: true, searchQuery: text } };
+        }
+    },
+
+    research: {
+        svg: "flask",
+        title: "Derin Araştırma",
+        intro: "Konuyu alt sorulara bölüp web'de birçok kaynağı okurum, eksik kalan yönleri ikinci turda tamamlar ve numaralı kaynaklarla bir rapor yazarım. 1–3 dakika sürebilir.",
+        submit: "Araştırmayı başlat",
+        fields: [
+            { name: "topic", kind: "textarea", rows: 4, label: "Neyi araştırayım?", placeholder: "örn. Türkiye'de elektrikli araç pazarının bugünkü durumu ve vergi etkisi" },
+            { name: "depth", kind: "select", label: "Derinlik", options: Object.values(DEPTHS).map(depthLabel), value: depthLabel(DEPTHS[savedDepth()]) }
+        ],
+
+        async build({ topic, depth }) {
+
+            const chosen = Object.values(DEPTHS).find(item => depthLabel(item) === depth) ?? DEPTHS[DEFAULT_DEPTH];
+
+            try { localStorage.setItem(DEPTH_STORE, chosen.key); } catch { /* the choice just isn't remembered */ }
+
+            return { prompt: researchMessage(topic, chosen.key) };
         }
     },
 

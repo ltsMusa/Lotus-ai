@@ -75,6 +75,8 @@ export const BUILTIN_TEMPLATES = [
         text: "Bu hatayı çöz. Önce nedenini açıkla, sonra düzeltilmiş kodu ver.\n\nHata: {hata mesajı}\n\nKod:\n```\n{kod}\n```" },
 
     // ---- Öğren ve planla
+    { id: "arastir", name: "araştır", group: "ogren", title: "Derin araştırma", hint: "Çok kaynak okur, kaynaklı rapor yazar",
+        text: "🔬 Derin araştırma: {konu}" },
     { id: "quiz", name: "quiz", group: "ogren", title: "Test hazırla", hint: "5 soru + cevap anahtarı",
         text: "{konu} hakkında 5 soruluk çoktan seçmeli bir test hazırla. Cevap anahtarını en sonda ver." },
     { id: "plan", name: "plan", group: "ogren", title: "Plan yap", hint: "Adım adım, gerçekçi",

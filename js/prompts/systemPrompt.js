@@ -202,7 +202,7 @@ const VIDEO_COMPACT =
     "Sahnede: \"# \" büyük başlık, \"## \" alt başlık, \"- \" madde, \"> \" alıntı, düz satır açıklama, isteğe bağlı \"süre: 4\". " +
     "5-10 kısa sahne yaz; uygulama bunu gerçek videoya çevirir. Blok dışına en fazla bir cümle yaz.";
 
-function todayText(now = new Date()) {
+export function todayText(now = new Date()) {
 
     return `${now.toLocaleDateString("tr-TR", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}, saat ${now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
 }

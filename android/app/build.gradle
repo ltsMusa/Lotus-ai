@@ -19,7 +19,7 @@ android {
         // Acil durumda burayı geçici olarak 29 yapabilirsin (uyarı geri gelir ama AIDE APK'sı yüklenir).
         targetSdkVersion 35
 
-        versionCode 89
+        versionCode 90
         versionName "7.2-beta"
     }
 

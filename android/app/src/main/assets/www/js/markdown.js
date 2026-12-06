@@ -274,8 +274,8 @@ export function renderInline(text) {
         )
     );
 
-    // [text](url)
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (match, label, url) =>
+    // [text](url) — the text may hold one level of brackets: a numbered source link "[[1]](url)" shows as "[1]"
+    out = out.replace(/\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\((https?:\/\/[^\s)]+)\)/g, (match, label, url) =>
         hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">${renderInline(label)}</a>`)
     );
 

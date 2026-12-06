@@ -117,10 +117,12 @@ bilgisi silinir.
 | Bir yapay zekâ sağlayıcısıyla sohbet | Groq, Google Gemini, OpenAI veya OpenRouter (seçtiğine göre) | Mesajların ve gerekirse eklediğin dosya/görsel |
 | "Sunucu üzerinden çalış" açık | Lotus sunucusu (Vercel) → sağlayıcı | Aynısı; sunucu mesajları kendi veritabanına kaydetmez, yalnızca hata durumunda hata kaydı tutar |
 | Web araması açık | Tavily, Brave Search, Jina (ve haber/Vikipedi kaynakları) | Mesajından türetilen arama metni |
+| Derin araştırma | Arama sağlayıcıların (Tavily, Jina, Lotus sunucusu, Vikipedi) ve sayfa okuyucu `r.jina.ai` | Konundan türetilen birkaç arama metni; ve okunan sayfaların adresleri (okuyucu, sayfayı senin yerine açar). Okunan sayfalardan seçilen kısımlar yapay zekâ sağlayıcına rapor yazılırken gider. Sayfaların kendisi kaydedilmez; raporun altındaki kaynak listesi sohbetle birlikte kalır |
 | Görsel oluşturma (ücretsiz servis) | Pollinations | Görsel tarifin; adres (URL) içinde gider. Tarif, görsel stüdyosundaki "İngilizce tarife çevir" açıksa önce seçili yapay zekâ sağlayıcısıyla (Groq, Gemini…) İngilizceye çevrilip zenginleştirilir ve Pollinations'a o hali gider |
 | Görsel oluşturma (Gemini anahtarın varsa) | Google (`generativelanguage.googleapis.com`) | Görsel tarifin ve anahtarın. Gelen görsel sohbetin içinde saklanır: giriş yapmadıysan bu cihazda, yaptıysan hesabındaki sohbetle birlikte |
 | "OpenRouter ile bağlan" | OpenRouter (`openrouter.ai`) | Tek kullanımlık kod ve cihazında üretilen doğrulama değeri (parolan değil); karşılığında anahtarın gelir |
 | Anahtar sihirbazı, anahtar havuzu "Anahtarları dene" | Groq (`api.groq.com`), Google (`generativelanguage.googleapis.com`), OpenAI (`api.openai.com`) veya OpenRouter (`openrouter.ai`) | Yalnızca anahtarı denemek için model listesi / kimlik isteği; mesaj gitmez |
+| Canlı sesli sohbet (Whisper motoru) | Groq (`api.groq.com`), kendi Groq anahtarınla | Söylediğin her cümlenin kısa ses kaydı (16 kHz). Kayıt yalnızca bellekte tutulur, cihaza kaydedilmez. Tarayıcının kendi ses tanıması kullanılıyorsa ses o servise gider (aşağıdaki satır) |
 | Sesle yazma / sesli okuma | Telefonun/tarayıcının konuşma servisi (cihaza göre Google dahil) | Ses |
 | İlk kez Lotus Mini indirirken | Hugging Face | Yalnızca model dosyası indirilir; mesajların gitmez |
 

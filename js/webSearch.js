@@ -96,14 +96,14 @@ function clip(text, max) {
     return clean.length > max ? clean.slice(0, max).trimEnd() + "…" : clean;
 }
 
-async function viaTavily(query, key, signal) {
+async function viaTavily(query, key, signal, limit = MAX_RESULTS) {
 
     const response = await fetch("https://api.tavily.com/search", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
         body: JSON.stringify({
             query,
-            max_results: MAX_RESULTS,
+            max_results: limit,
             search_depth: "basic",
             topic: NEWS_HINT.test(query) ? "news" : "general"
         }),
@@ -214,18 +214,14 @@ export function isSearchConfigured() {
 }
 
 /**
- * @param {string} query
- * @param {AbortController} [externalController] - chat.js's Stop-button
- *   controller. If the user hits Stop while this is running, it throws
- *   an error with `.userAborted = true` so callers can distinguish "the
- *   user cancelled the whole request" from "search just failed/timed
- *   out" (the latter returns "" and lets the message send anyway).
+ * The search itself, shared by the two entry points below: the same sources in the same order,
+ * the same Stop-button handling. Resolves with { provider, results } or null when nothing came back.
  */
-export async function searchWeb(query, externalController = null) {
+async function runSearch(query, externalController, { timeoutMs = OVERALL_TIMEOUT_MS, limit = MAX_RESULTS } = {}) {
 
     const text = buildSearchQuery(query);
 
-    if (text.length < 3) return "";
+    if (text.length < 3) return null;
 
     const controller = new AbortController();
 
@@ -236,7 +232,7 @@ export async function searchWeb(query, externalController = null) {
         else externalController.signal.addEventListener("abort", () => controller.abort(), { once: true });
     }
 
-    const timer = setTimeout(() => controller.abort(), OVERALL_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     const { signal } = controller;
 
@@ -251,7 +247,7 @@ export async function searchWeb(query, externalController = null) {
 
         attempts.push(async () => ({
             provider: label,
-            results: await withKeyPool(provider, key => run(text, key, signal))
+            results: await withKeyPool(provider, key => run(text, key, signal, limit))
         }));
     }
 
@@ -271,7 +267,7 @@ export async function searchWeb(query, externalController = null) {
 
                     lastProvider = provider;
 
-                    return formatResults(results, provider);
+                    return { provider, results: results.slice(0, limit) };
                 }
 
             } catch (error) {
@@ -291,7 +287,7 @@ export async function searchWeb(query, externalController = null) {
             showToast("Güncel web araması için Ayarlar → Sohbet bölümüne ücretsiz bir arama anahtarı (Tavily/Jina) ekle.", "info", 7000);
         }
 
-        return "";
+        return null;
 
     } catch (error) {
 
@@ -306,10 +302,37 @@ export async function searchWeb(query, externalController = null) {
 
         console.warn("🔍 Web araması zaman aşımı/engellendi (mesaj yine de gönderiliyor):", error.message);
 
-        return "";
+        return null;
 
     } finally {
 
         clearTimeout(timer);
     }
+}
+
+/**
+ * @param {string} query
+ * @param {AbortController} [externalController] - chat.js's Stop-button
+ *   controller. If the user hits Stop while this is running, it throws
+ *   an error with `.userAborted = true` so callers can distinguish "the
+ *   user cancelled the whole request" from "search just failed/timed
+ *   out" (the latter returns "" and lets the message send anyway).
+ */
+export async function searchWeb(query, externalController = null) {
+
+    const found = await runSearch(query, externalController);
+
+    return found ? formatResults(found.results, found.provider) : "";
+}
+
+/**
+ * The same search, but the results themselves (title, address, snippet, date) instead of a text for the
+ * model — the deep research (js/research/) reads the pages behind them. Never throws for a dead source;
+ * resolves with { provider: "", results: [] } then.
+ */
+export async function searchStructured(query, externalController = null, { timeoutMs = 9000, limit = 8 } = {}) {
+
+    const found = await runSearch(query, externalController, { timeoutMs, limit });
+
+    return found ?? { provider: "", results: [] };
 }

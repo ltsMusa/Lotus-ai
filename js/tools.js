@@ -20,6 +20,7 @@
 import chatManager from "./chat.js";
 import { fetchPageText } from "./webAnalyze.js";
 import { icon } from "./utils.js";
+import { showToast } from "./toast.js";
 import { researchMessage, DEPTHS, DEFAULT_DEPTH } from "./research/researchPolicy.js";
 
 const $ = id => document.getElementById(id);
@@ -447,7 +448,31 @@ function init() {
 
     document.querySelectorAll("#tools-grid .tool-card").forEach(card => {
 
-        card.addEventListener("click", () => showForm(card.dataset.tool));
+        card.addEventListener("click", async () => {
+
+            // The workshop is a window of its own, not a form: the panel closes and the workshop opens.
+            if (card.dataset.tool === "workshop") {
+
+                try {
+
+                    const { openWorkshop } = await import("./sandbox/workspace.js");
+
+                    $("tools-modal")?.classList.add("hidden");
+
+                    openWorkshop();
+
+                } catch (error) {
+
+                    console.warn("Kod Atölyesi could not open:", error);
+
+                    showToast("Kod Atölyesi açılamadı.", "error");
+                }
+
+                return;
+            }
+
+            showForm(card.dataset.tool);
+        });
     });
 
     $("tools-form")?.addEventListener("keydown", event => {

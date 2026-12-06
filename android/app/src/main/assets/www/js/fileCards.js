@@ -24,6 +24,7 @@ import { copyText, saveTextFile, saveBytesFile, nativeSaveLocation } from "./cli
 import { showToast } from "./toast.js";
 import { buildZip, formatSize, byteLength, FILE_LIMITS, mimeForName, isPreviewable, documentKind } from "./fileDelivery.js";
 import { icon, escapeHtml } from "./utils.js";
+import { isRunnableLang, isRunnableName } from "./sandbox/kinds.js";
 
 const bound = new WeakSet();
 
@@ -52,6 +53,41 @@ function readHolder(holder) {
         name: holder.dataset.name || "lotus-dosya.txt",
         code: holder.querySelector("code")?.textContent ?? ""
     };
+}
+
+/**
+ * The code of the message the block is in, as the Kod Atölyesi's starting files: every page, style,
+ * script and drawing, with the clicked one first in view. A block with a file name keeps it; an
+ * unnamed one gets a name from its language (js/sandbox/kinds.js friendlyName).
+ */
+export function workshopPieces(holder) {
+
+    const content = holder.closest(".message-content") || holder.parentElement || holder;
+
+    const pieces = [];
+
+    let focus = "";
+
+    for (const block of content.querySelectorAll(".code-block[data-lang], .file-card[data-state='ready']:not([data-video]):not([data-document])")) {
+
+        const named = block.classList.contains("file-card");
+
+        const name = named ? block.dataset.name || "" : "";
+
+        const lang = block.dataset.lang || "";
+
+        if (named ? !isRunnableName(name) : !isRunnableLang(lang)) continue;
+
+        const code = block.querySelector("code")?.textContent ?? "";
+
+        if (!code.trim()) continue;
+
+        pieces.push({ name, lang, code });
+
+        if (block === holder) focus = pieces.length - 1;
+    }
+
+    return { pieces, focus };
 }
 
 /** The document engine is loaded the first time a PDF / Word / Excel / PowerPoint card needs it. */
@@ -191,6 +227,40 @@ async function onClick(event) {
     } else if (action === "preview") {
 
         openPreview(name, code);
+
+    } else if (action === "workshop") {
+
+        // The workshop (editor, preview, console) is loaded the first time a "Çalıştır" needs it.
+        button.disabled = true;
+
+        try {
+
+            const { pieces, focus } = workshopPieces(holder);
+
+            const { openWorkshop } = await import("./sandbox/workspace.js");
+
+            const handle = openWorkshop({ pieces: pieces.length ? pieces : [{ name, code }], focus: "" });
+
+            // Show the clicked block first, by the name the workshop gave it.
+            if (Number.isInteger(focus) && handle?.state) {
+
+                const { normalizeProject } = await import("./sandbox/sandboxPolicy.js");
+
+                const named = normalizeProject(pieces).files[focus]?.name;
+
+                if (named) handle.show?.(named);
+            }
+
+        } catch (error) {
+
+            console.warn("Kod Atölyesi could not open:", error);
+
+            showToast("Kod Atölyesi açılamadı.", "error");
+
+        } finally {
+
+            button.disabled = false;
+        }
 
     } else if (action === "video") {
 

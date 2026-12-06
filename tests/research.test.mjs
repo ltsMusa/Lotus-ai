@@ -650,3 +650,13 @@ test("engine: when the time is up it stops reading and writes with what it has",
     assert.ok(result.used.length >= 1, "the snippets are still used");
     assert.equal(result.stats.rounds, 1);
 });
+
+test("extractJson: a list of objects is a list, not its first object", async () => {
+
+    const { extractJson } = await import("../js/research/researchPolicy.js");
+
+    assert.deepEqual(extractJson('```json\n[{"a":1},{"a":2}]\n```'), [{ a: 1 }, { a: 2 }]);
+    assert.deepEqual(extractJson('Tamam: {"queries":["x"]}'), { queries: ["x"] });
+    assert.deepEqual(extractJson('Liste: ["a","b"] ve {"x":1}'), ["a", "b"]);
+    assert.equal(extractJson("hiç json yok"), null);
+});

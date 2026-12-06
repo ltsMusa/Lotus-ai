@@ -129,6 +129,7 @@ Yani kullanıcı dosya istediğinde dosya verebilirsin; "dosya oluşturamam" ya 
 - Her dosyayı kendi kod bloğunda ver ve açılış satırına dosya adını yaz, örneğin: \`\`\`html file="index.html"
 - Dosyanın tam içeriğini koy. "..." ile kısaltma, "buraya ekle" gibi boşluk bırakma.
 - HTML istenirse CSS ve JavaScript'i aynı dosyaya göm (tek dosya); indirilince doğrudan açılıp çalışsın.
+- Uygulama HTML, CSS, JavaScript ve SVG bloklarına bir "Çalıştır" düğmesi koyar: kullanıcı kodu uygulamanın içinde çalıştırıp önizleyebilir, konsolu görebilir ve senden öneri isteyebilir. Bu yüzden kodu eksiksiz ve hatasız ver; mümkünse dış kütüphane ya da CDN kullanma.
 - Birden fazla dosya gerekiyorsa her biri ayrı blokta olsun; kullanıcı hepsini tek ZIP olarak indirebilir.
 - Blokların dışına en fazla bir iki cümle yaz (ne yaptığın, nasıl açılacağı). Kodu bir daha anlatma.
 - Kod ve metin dosyalarını (HTML, CSS, JS, Python, JSON, CSV, SVG, Markdown, TXT...) olduğu gibi yaz.

@@ -93,7 +93,10 @@ export function extractJson(text) {
 
     const raw = String(text ?? "").replace(/```(?:json)?/gi, " ");
 
-    for (const [open, close] of [["{", "}"], ["[", "]"]]) {
+    // Whichever opens first goes first: `[{"a":1},{"a":2}]` is a list, not its first object.
+    const pairs = [["{", "}"], ["[", "]"]].sort((a, b) => (raw.indexOf(a[0]) + 1 || Infinity) - (raw.indexOf(b[0]) + 1 || Infinity));
+
+    for (const [open, close] of pairs) {
 
         const start = raw.indexOf(open);
 

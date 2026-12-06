@@ -26,6 +26,7 @@ import { copyText } from "./clipboard.js";
 import { describeFile, formatSize, isWorthDownloading, isPreviewable, hashText } from "./fileDelivery.js";
 import { describeScenes } from "./video/sceneModel.js";
 import { bindFileCards } from "./fileCards.js";
+import { isRunnableLang, isRunnableName } from "./sandbox/kinds.js";
 
 const TRUSTED_IMAGE_HOSTS = ["image.pollinations.ai"];
 
@@ -603,6 +604,7 @@ function renderFileCard(file, writing) {
         <div class="file-card-actions">
             <button class="file-card-button primary" type="button" data-file-action="download">${icon("download")}<span>İndir</span></button>
             ${file.previewable ? `<button class="file-card-button" type="button" data-file-action="preview">${icon("external")}<span>Önizle</span></button>` : ""}
+            ${!isDocument && isRunnableName(file.name) ? `<button class="file-card-button" type="button" data-file-action="workshop" title="Kod Atölyesi'nde çalıştır, düzenle, hataları gör">${icon("play")}<span>Çalıştır</span></button>` : ""}
             <button class="file-card-button" type="button" data-file-action="copy">${icon("copy")}<span>Kopyala</span></button>
         </div>`;
 
@@ -635,13 +637,21 @@ function renderCodeBlock(info, code, writing) {
 
     const offer = !writing && isWorthDownloading(file.code, file.lang);
 
-    const buttons = offer
-        ? `${isPreviewable(file.name) || /<!doctype html|<html[\s>]/i.test(file.code) ? '<button class="code-copy-button code-action-button" type="button" data-file-action="preview">Önizle</button>' : ""}
+    // A page / style / script / drawing of some size can be run in the Kod Atölyesi (js/sandbox/workspace.js).
+    const runLang = isRunnableLang(file.lang) ? file.lang : /<!doctype html|<html[\s>]/i.test(file.code) ? "html" : "";
+
+    const trimmed = file.code.trim();
+
+    const runnable = !writing && Boolean(runLang) && (trimmed.includes("\n") || trimmed.length >= 40);
+
+    const buttons = (runnable ? '<button class="code-copy-button code-action-button" type="button" data-file-action="workshop" title="Kod Atölyesi\'nde çalıştır, düzenle, hataları gör">Çalıştır</button>' : "")
+        + (offer
+            ? `${isPreviewable(file.name) || /<!doctype html|<html[\s>]/i.test(file.code) ? '<button class="code-copy-button code-action-button" type="button" data-file-action="preview">Önizle</button>' : ""}
            <button class="code-copy-button code-action-button" type="button" data-file-action="download">İndir</button>`
-        : "";
+            : "");
 
     return `
-        <div class="code-block" ${offer ? `data-name="${esc(file.name)}" data-lang="${esc(file.lang)}"` : ""}>
+        <div class="code-block" ${offer || runnable ? `data-name="${esc(file.name)}" data-lang="${esc(runLang || file.lang)}"` : ""}>
             <div class="code-block-header">
                 <span>${esc(info.trim().split(/\s+/)[0] || "kod")}</span>
                 <div class="code-block-actions">

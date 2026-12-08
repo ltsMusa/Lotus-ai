@@ -471,6 +471,27 @@ function init() {
                 return;
             }
 
+            // DevCore (the terminal) is a window of its own too.
+            if (card.dataset.tool === "devcore") {
+
+                try {
+
+                    const { openDevCore } = await import("./devcore/terminal.js");
+
+                    $("tools-modal")?.classList.add("hidden");
+
+                    await openDevCore();
+
+                } catch (error) {
+
+                    console.warn("Lotus DevCore could not open:", error);
+
+                    showToast("Lotus DevCore açılamadı.", "error");
+                }
+
+                return;
+            }
+
             showForm(card.dataset.tool);
         });
     });

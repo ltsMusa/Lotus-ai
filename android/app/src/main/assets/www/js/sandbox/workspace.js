@@ -184,7 +184,10 @@ function build() {
 }
 
 /** Everything about one open workshop. */
-function create({ pieces, focus }) {
+function create({ pieces, focus, onClose = null }) {
+
+    // Who wants the files when the workshop closes (the DevCore terminal writes them back to its disk).
+    let closeHandler = onClose;
 
     const root = build();
 
@@ -898,6 +901,15 @@ function create({ pieces, focus }) {
         document.body.classList.remove("workshop-open");
 
         try { opener?.focus?.({ preventScroll: true }); } catch { /* the opener is gone */ }
+
+        const handler = closeHandler;
+
+        closeHandler = null;
+
+        if (handler) {
+
+            try { handler(state.files.map(file => ({ name: file.name, code: file.code }))); } catch { /* a failing listener must not break closing */ }
+        }
     }
 
     return {
@@ -923,6 +935,9 @@ function create({ pieces, focus }) {
         /** Shows a file's tab. */
         show(name) { openFile(name); },
 
+        /** Who gets the files when the workshop closes (null: nobody). */
+        setOnClose(handler) { closeHandler = typeof handler === "function" ? handler : null; },
+
         // (for tests)
         get state() { return state; }
     };
@@ -934,20 +949,23 @@ function create({ pieces, focus }) {
 
 /**
  * Opens the workshop.
- * @param {{ pieces?: { name?: string, lang?: string, code: string }[], focus?: string }} [options]
+ * @param {{ pieces?: { name?: string, lang?: string, code: string }[], focus?: string, onClose?: (files: { name: string, code: string }[]) => void }} [options]
  *   pieces: the code to start with (a chat message's code blocks); without it the last project (or the counter) opens.
  *   focus: the file to show first.
+ *   onClose: called once, with the files as they are, when the workshop closes (the DevCore terminal saves them to its disk).
  */
-export function openWorkshop({ pieces = null, focus = "" } = {}) {
+export function openWorkshop({ pieces = null, focus = "", onClose = null } = {}) {
 
     if (current) {
 
         if (pieces) current.replace(pieces, focus);
 
+        if (onClose) current.setOnClose(onClose);
+
         return current;
     }
 
-    current = create({ pieces, focus });
+    current = create({ pieces, focus, onClose });
 
     return current;
 }

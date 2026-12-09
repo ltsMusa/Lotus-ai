@@ -13,6 +13,7 @@
  *  - Dosya Analiz   → opens the real file picker (js/attachments.js)
  *  - Belge Hazırla  → the "/" menu on its Belge group (PDF, Word, Excel, PowerPoint)
  *  - Şablonlar      → the "/" prompt templates menu (js/slashMenu.js)
+ *  - DevCore        → Lotus DevCore, the AI-assisted terminal (js/devcore/terminal.js)
  * ==========================================================
  */
 
@@ -42,6 +43,23 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("quick-video")?.addEventListener("click", () => openSlashMenu("/video"));
 
     document.getElementById("quick-templates")?.addEventListener("click", () => openSlashMenu("/"));
+
+    // Lotus DevCore (the terminal) — loaded only when it is opened.
+    document.getElementById("quick-devcore")?.addEventListener("click", async () => {
+
+        try {
+
+            const { openDevCore } = await import("./devcore/terminal.js");
+
+            await openDevCore();
+
+        } catch (error) {
+
+            console.warn("Lotus DevCore could not open:", error);
+
+            showToast("Lotus DevCore açılamadı.", "error");
+        }
+    });
 
     document.getElementById("quick-code")?.addEventListener("click", () => {
         setPrompt("Birlikte kod yazalım. Ne geliştirmek istiyorsun?");

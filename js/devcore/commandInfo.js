@@ -80,6 +80,8 @@ export const COMMAND_INFO = [
     info("undo", "Kabuk", "geri al", "Dosyaları değiştiren son komutu geri alır", "undo", { related: ["rm", "history"] }),
     info("exit", "Kabuk", "çık", "Terminali kapatır", "exit", {}),
     info("devcore", "Kabuk", "ayarlar", "DevCore durumu ve ayarları: devcore mod ai|standart|otomatik", "devcore [durum | mod … | sifirla --evet]", { related: ["help"] }),
+    info("gercek", "Kabuk", "gerçek kabuk", "Telefonda GERÇEKTEN çalışan kabuğa geçer (Android uygulaması; telefon izin sorar). Sanal diske dönmek: sanal", "gercek", { related: ["sanal", "devcore"] }),
+    info("sanal", "Kabuk", "sanal oturum", "Gerçek kabuktan çıkıp cihazda saklanan sanal diske döner", "sanal", { related: ["gercek", "devcore"] }),
 
     // ---- geliştirme ----
     info("node", "Geliştirme", "JS çalıştır", "JavaScript dosyasını çalıştırır (yalıtılmış, internet ve uygulama verilerine erişemez)", "node dosya.js | node -e \"kod\" | node --check dosya.js", { flags: { e: "kodu çalıştır", c: "yalnız sözdizimi denetle" }, related: ["edit", "open", "ai"], examples: ["node merhaba.js", "node -e \"console.log(2+2)\""] }),

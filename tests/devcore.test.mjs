@@ -403,7 +403,7 @@ test("every command with info has a runner, and every real runner has info", () 
     for (const item of COMMAND_INFO) {
 
         // commands that need the app (node, open, ai …) are registered by their own modules
-        if (["node", "open", "edit", "download", "upload", "kontrol", "analiz", "curl", "oku", "ai", "acikla", "duzelt", "yaz", "oner"].includes(item.name)) continue;
+        if (["node", "open", "edit", "download", "upload", "kontrol", "analiz", "curl", "oku", "gercek", "sanal", "ai", "acikla", "duzelt", "yaz", "oner"].includes(item.name)) continue;
 
         assert.ok(registry.has(item.name), `${item.name} has no runner`);
     }

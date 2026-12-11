@@ -88,6 +88,7 @@ const APP_SHELL = [
     "./js/devcore/devCommands.js",
     "./js/devcore/hints.js",
     "./js/devcore/projectCheck.js",
+    "./js/devcore/realShell.js",
     "./js/devcore/runner.js",
     "./js/devcore/shell.js",
     "./js/devcore/store.js",

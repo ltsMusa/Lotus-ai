@@ -195,7 +195,7 @@ test("version is 7.2 Beta everywhere", async () => {
     const gradle = await read("android/app/build.gradle").catch(() => null);
     if (gradle) {
         assert.match(gradle, /versionName "7\.2-beta"/);
-        assert.match(gradle, /versionCode 93/);
+        assert.match(gradle, /versionCode 94/);
     }
 
     for (const file of ["js/api.js", "js/chat.js", "js/commands.js"]) {

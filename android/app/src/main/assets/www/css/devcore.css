@@ -221,6 +221,37 @@ body.devcore-open #key-wizard {
     background: var(--warn);
 }
 
+/* the REAL session: commands run on the phone — everything about it looks different on purpose */
+
+.dc-mode[data-mode="real"] {
+    color: var(--danger);
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.12);
+}
+
+.dc-mode[data-mode="real"] .dc-dot {
+    background: var(--danger);
+    box-shadow: 0 0 10px var(--danger);
+}
+
+.devcore.dc-real {
+    box-shadow: inset 0 0 0 2px rgba(248, 113, 113, 0.55);
+}
+
+.devcore.dc-real .dc-user {
+    color: var(--danger);
+}
+
+/* cards made by the virtual (AI) session must not be used while the real session is on */
+.devcore.dc-real .dc-card button {
+    pointer-events: none;
+    opacity: 0.45;
+}
+
+.devcore.dc-real .dc-top {
+    border-bottom-color: rgba(248, 113, 113, 0.45);
+}
+
 /* ---------- settings menu ---------- */
 
 .dc-menu {

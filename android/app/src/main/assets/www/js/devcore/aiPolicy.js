@@ -126,7 +126,7 @@ export function commandPrompt({ request, cwd, fs, names = null, history = [], la
 const MAX_COMMAND_CHARS = 400;
 
 /** The AI's own commands: a proposal never contains them (the model must not call itself). */
-export const AI_COMMANDS = new Set(["ai", "?", "acikla", "açıkla", "duzelt", "düzelt", "yaz", "oner", "öner"]);
+export const AI_COMMANDS = new Set(["ai", "?", "acikla", "açıkla", "duzelt", "düzelt", "yaz", "oner", "öner", "gercek", "sanal"]);
 
 /**
  * The model's answer → steps this terminal can actually run.

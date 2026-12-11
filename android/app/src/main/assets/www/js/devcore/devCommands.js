@@ -10,6 +10,7 @@
  *   open       preview in the workshop   edit      edit in the workshop; saved back when it closes
  *   download   file or folder (ZIP) → device    upload    files from the device → disk
  *   curl, oku  read a web page
+ *   gercek     switch to the REAL shell of the phone (Android app only); sanal = back to the virtual disk
  * ==========================================================
  */
 
@@ -525,6 +526,32 @@ async function kontrol(ctx) {
 }
 
 /** The commands of this file, ready for createCommands(). */
+// ----------------------------------------------------------
+// gercek / sanal  (the real shell exists only in the Android app)
+// ----------------------------------------------------------
+
+async function gercek(ctx) {
+
+    const { host } = ctx;
+
+    if (typeof host.enterReal !== "function") return fail(ctx, "gerçek kabuk yalnızca Android uygulamasında var (bu tarayıcıda yok). Sanal terminal her zamanki gibi çalışır.");
+
+    if (host.isReal?.()) { ctx.out.line("Zaten gerçek oturumdasın. Sanal diske dönmek için: sanal", "info"); return 0; }
+
+    const result = await host.enterReal({ signal: ctx.signal });
+
+    return result?.ok ? 0 : fail(ctx, result?.message ?? "gerçek kabuğa geçilemedi");
+}
+
+function sanal(ctx) {
+
+    if (!ctx.host.isReal?.() || typeof ctx.host.leaveReal !== "function") { ctx.out.line("Zaten sanal oturumdasın (cihazda saklanan disk).", "info"); return 0; }
+
+    ctx.host.leaveReal();
+
+    return 0;
+}
+
 export const devCommands = {
     node,
     js: node,
@@ -534,7 +561,9 @@ export const devCommands = {
     upload,
     curl,
     oku,
-    kontrol
+    kontrol,
+    gercek,
+    sanal
 };
 
 export { HOME, extOf };

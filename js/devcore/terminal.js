@@ -2,9 +2,10 @@
  * ==========================================================
  * Lotus AI - Lotus DevCore: terminal ekranı
  * ==========================================================
- * A full-screen terminal inside the app. It is a VIRTUAL terminal: commands run in the page against
- * a small disk that is kept on this device (js/devcore/vfs.js, store.js) — not against the phone's
- * real shell. What a person sees:
+ * A full-screen terminal inside the app. By default it is a VIRTUAL terminal: commands run in the page
+ * against a small disk that is kept on this device (js/devcore/vfs.js, store.js). In the Android app the
+ * word `gercek` switches the SAME screen to a REAL session (js/devcore/realShell.js): the lines then run
+ * on the phone itself, after a native permission dialog; `sanal` switches back. What a person sees:
  *
  *   • a mode badge — "AI Mod" (key AND connection present) or "Standart Mod" (otherwise, or by choice)
  *   • while typing: a 1–2 word LABEL of what the line does (+ its switches in plain words, + how risky)
@@ -36,6 +37,8 @@ import { loadDisk, createSaver, createDiskStore, loadState, saveState, stateFrom
 import { runJs, checkJsSyntax } from "./runner.js";
 import { renderCard } from "./cards.js";
 import { quoteWord } from "./textTools.js";
+import { createRealShell, realRisk, DEFAULT_TIMEOUT_MS } from "./realShell.js";
+import { nativeBridge } from "../nativeBridge.js";
 
 const MAX_LINES = 2500;
 
@@ -44,6 +47,36 @@ const TEXT_FILE = /\.(txt|md|markdown|js|mjs|json|html?|css|svg|xml|csv|tsv|yml|
 const SYMBOLS = ["/", "-", "~", "|", ">", "*", "$", "&", ";", "\"", "'", "."];
 
 const RISK_NOTE = { safe: "yalnızca bakar", change: "değiştirir", danger: "siler / sıfırlar" };
+
+/** Commands the phone's own shell has (for suggestions only — any other line still runs and the phone answers). */
+const REAL_NAMES = new Set([
+    "ls", "cat", "pwd", "cd", "echo", "printf", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "sed", "find", "du", "df", "date",
+    "env", "which", "id", "whoami", "uname", "stat", "file", "cp", "mv", "rm", "mkdir", "rmdir", "touch", "ln", "chmod", "diff", "tee", "xargs",
+    "basename", "dirname", "readlink", "realpath", "md5sum", "sha1sum", "sha256sum", "tar", "gzip", "gunzip", "zcat", "ps", "free", "uptime",
+    "getprop", "ping", "sleep", "seq", "expr", "test", "clear", "help", "sanal"
+]);
+
+/** The words that start the AI commands — they do not exist in a real session. */
+const AI_WORDS = /^(ai|yaz|yazdır|duzelt|düzelt|acikla|açıkla|oner|öner|analiz)(\s|$)/i;
+
+/** Programs people expect in a terminal that the phone's own shell does not have. */
+const MISSING_ON_PHONE = /^(git|python3?|pip3?|node|npm|npx|yarn|vim?|nano|emacs|gcc|clang|make|apt|apt-get|pkg|ssh|scp|rsync|zip|java|php|ruby|go|cargo|rustc|code)$/i;
+
+const REAL_HELP = [
+    "GERÇEK KABUK — yazdığın her satır telefonda gerçekten çalışır",
+    "",
+    "  ls · cd · pwd · cat · grep · cp · mv · rm · mkdir · find · du · df · ps · getprop …   (Android'in kendi komutları)",
+    "  sanal            sanal diske ve AI'ya dön (bu oturumu bırakır)",
+    "  clear · Ctrl-L   ekranı temizler",
+    "  Ctrl-C           çalışan komutu durdurur",
+    "",
+    "Bilmen gerekenler:",
+    "  • Silen / değiştiren komutlar (rm, chmod, kill …) çalışmadan önce sana sorulur.",
+    "  • Her satır ayrı çalışır: cd hatırlanır, değişkenler (x=1) hatırlanmaz.",
+    "  • Klavye bekleyen programlar (vim, nano, top, ssh) çalışmaz.",
+    "  • git, python, node, npm telefonda hazır gelmez; onlar için sanal terminalde node vardır.",
+    "  • Bu oturumda yapay zekâ yoktur; önerileri görmek için  sanal  yaz."
+].join("\n");
 
 let current = null;
 
@@ -275,6 +308,19 @@ function create({ disk, state }) {
 
     let lastOutput = "";
 
+    // "virtual" = the disk kept on this device; "real" = lines run on the phone (Android app, after the person agrees)
+    let session = "virtual";
+
+    let real = null;
+
+    let realCwd = "";
+
+    let realHome = "";
+
+    const realHistory = [];
+
+    const activeHistory = () => (session === "real" ? realHistory : history);
+
     // ---- the shell and what it can reach in the app ----
 
     const host = {
@@ -338,7 +384,13 @@ function create({ disk, state }) {
             }
         },
 
-        openKeys: () => openKeyWizard()
+        openKeys: () => openKeyWizard(),
+
+        isReal: () => session === "real",
+
+        enterReal: options => enterReal(options),
+
+        leaveReal: () => leaveReal()
     };
 
     const commands = createCommands(devCommands, aiCommands);
@@ -368,6 +420,15 @@ function create({ disk, state }) {
 
         const badge = $("[data-dc='mode']");
 
+        if (session === "real") {
+
+            badge.dataset.mode = "real";
+            badge.title = "Gerçek kabuk: komutlar telefonda çalışır. Dokununca ayrıntı.";
+            $("[data-dc-mode-text]").textContent = "Gerçek";
+
+            return next;
+        }
+
         badge.dataset.mode = next.mode;
         badge.title = next.mode === "ai" ? "AI Mod: anahtar ve internet var. Dokununca ayrıntı." : `Standart Mod: ${next.reason}. Dokununca ayrıntı.`;
         $("[data-dc-mode-text]").textContent = next.mode === "ai" ? "AI Mod" : "Standart Mod";
@@ -388,7 +449,12 @@ function create({ disk, state }) {
 
     // ---- the prompt and the typed line ----
 
-    const promptHtml = () => `<span class="dc-who"><span class="dc-user">lotus@devcore</span><span class="dc-sep">:</span></span><span class="dc-path">${escapeHtml(prettyPath(shell.cwd))}</span><span class="dc-sep">$</span>`;
+    /** The phone's path, with the home folder as ~ . */
+    const prettyReal = path => (realHome && (path === realHome || path.startsWith(`${realHome}/`)) ? `~${path.slice(realHome.length)}` : path);
+
+    const promptHtml = () => (session === "real"
+        ? `<span class="dc-who"><span class="dc-user">lotus@telefon</span><span class="dc-sep">:</span></span><span class="dc-path">${escapeHtml(prettyReal(realCwd))}</span><span class="dc-sep">$</span>`
+        : `<span class="dc-who"><span class="dc-user">lotus@devcore</span><span class="dc-sep">:</span></span><span class="dc-path">${escapeHtml(prettyPath(shell.cwd))}</span><span class="dc-sep">$</span>`);
 
     function updatePrompt() {
 
@@ -397,7 +463,10 @@ function create({ disk, state }) {
 
     function echo(text) { view.html(`${promptHtml()} <span class="dc-typed">${escapeHtml(text)}</span>`, "dc-echo"); }
 
-    const hintContext = () => ({ aliases: shell.aliases, names: allNames, fs: disk.fs, cwd: shell.cwd, history });
+    // in a real session there is no virtual disk to suggest file names from
+    const hintContext = () => (session === "real"
+        ? { aliases: {}, names: REAL_NAMES, fs: null, cwd: "/", history: realHistory }
+        : { aliases: shell.aliases, names: allNames, fs: disk.fs, cwd: shell.cwd, history });
 
     // ---- running ----
 
@@ -437,9 +506,12 @@ function create({ disk, state }) {
 
     function remember(text) {
 
-        if (history.at(-1) !== text) history.push(text);
+        // real lines stay in memory only: they can hold paths and secrets, and are not saved with the virtual disk
+        const list = activeHistory();
 
-        if (history.length > HISTORY_LIMIT) history.splice(0, history.length - HISTORY_LIMIT);
+        if (list.at(-1) !== text) list.push(text);
+
+        if (list.length > HISTORY_LIMIT) list.splice(0, list.length - HISTORY_LIMIT);
     }
 
     function setBusy(on) {
@@ -469,7 +541,7 @@ function create({ disk, state }) {
 
         followUps = [];
 
-        refreshMode({ announce: true });
+        refreshMode({ announce: session !== "real" });
 
         setBusy(true);
 
@@ -477,13 +549,13 @@ function create({ disk, state }) {
 
         lastOutput = "";
 
-        const effective = rewrite(text);
-
         let result;
 
         try {
 
-            result = await shell.run(effective, { out: sink, err: sink, signal: controller.signal });
+            result = session === "real"
+                ? await runRealLine(text)
+                : await shell.run(rewrite(text), { out: sink, err: sink, signal: controller.signal });
 
         } catch (error) {
 
@@ -514,6 +586,8 @@ function create({ disk, state }) {
     /** What to say and offer after a command that did not work — in plain words, offline. */
     function afterRun(text, result) {
 
+        if (session === "real") { realAfterRun(text, result); return; }
+
         if (result.aborted || result.code === 0 || result.code === 130) return;
 
         const hint = offlineHint(text, result, lastOutput, { names: allNames, history, fs: disk.fs, cwd: shell.cwd });
@@ -532,6 +606,136 @@ function create({ disk, state }) {
 
             followUps = [{ kind: "explain", text: "Neden?", label: mode?.mode === "ai" ? "AI açıklasın" : "açıklama", insert: "acikla" }];
         }
+    }
+
+    // ---- the real session (Android app) ----
+
+    /** Plain-words help after a real line failed. */
+    function realAfterRun(text, result) {
+
+        followUps = [];
+
+        if (result.aborted || result.code === 0 || result.code === 130) return;
+
+        const word = (text.trim().split(/\s+/)[0] ?? "").replace(/^.*\//, "");
+
+        if (MISSING_ON_PHONE.test(word) && (result.code === 127 || /not found|inaccessible|No such file/i.test(lastOutput))) {
+
+            view.write(`${word} telefonun kendi kabuğunda yok. JavaScript denemek için sanal terminalde node var (sanal yaz).\n`, "hint");
+
+        } else if (result.code === 127) {
+
+            view.write("Bu komut telefonda yok. Çalışanları görmek için: help\n", "hint");
+
+        } else if (/Permission denied|Operation not permitted/i.test(lastOutput)) {
+
+            view.write("Erişim engellendi: uygulama yalnızca kendi klasörüne ve herkese açık yerlere dokunabilir. Ev klasörüne dönmek için: cd\n", "hint");
+        }
+    }
+
+    /** One line in the real session. Never throws. */
+    async function runRealLine(text) {
+
+        if (/^(sanal|exit|logout)$/i.test(text)) { leaveReal(); return { code: 0 }; }
+
+        if (/^(clear|cls)$/i.test(text)) { view.clear(); return { code: 0 }; }
+
+        if (/^(help|yardim|yardım)$/i.test(text)) { view.write(`${REAL_HELP}\n`, "info"); return { code: 0 }; }
+
+        if (/^gercek$/i.test(text)) { view.write("Zaten gerçek oturumdasın. Sanal diske dönmek için: sanal\n", "info"); return { code: 0 }; }
+
+        if (/^\?/.test(text) || AI_WORDS.test(text)) { view.write("Gerçek oturumda yapay zekâ komutları yok. Sanal oturuma dönmek için: sanal\n", "hint"); return { code: 1 }; }
+
+        const risk = realRisk(text);
+
+        if (risk.level === "danger") {
+
+            const ok = await showConfirm(`Bu komut telefonda GERÇEKTEN çalışacak: ${text} — ${risk.reasons.join("; ")}. Geri alınamayabilir.`, { okLabel: "Çalıştır", danger: true });
+
+            if (!ok) { view.write("iptal edildi\n", "dim"); return { code: 130, aborted: true }; }
+        }
+
+        const result = await real.run(text, { cwd: realCwd, signal: controller.signal, onOutput: (chunk, isError) => sink.write(chunk, isError ? "err" : "out") });
+
+        if (result.cwd) realCwd = result.cwd;
+
+        if (result.error) view.write(`telefon: ${result.error}\n`, "err");
+        else if (result.timedOut) view.write(`zaman aşımı: komut ${Math.round(DEFAULT_TIMEOUT_MS / 1000)} saniye sonra durduruldu\n`, "err");
+        else if (result.truncated) view.write("çıktı çok uzundu: kesildi ve komut durduruldu\n", "warn");
+        else if (result.cancelled) view.write("^C\n", "dim");
+
+        return { code: result.code, aborted: result.cancelled };
+    }
+
+    /** Asks the phone (native dialog) and, if the person agrees, switches this screen to the real session. */
+    async function enterReal({ signal } = {}) {
+
+        if (!nativeBridge()) return { ok: false, message: "gerçek kabuk yalnızca Android uygulamasında var (bu tarayıcıda yok). Sanal terminal her zamanki gibi çalışır." };
+
+        real ??= createRealShell();
+
+        if (!real.available()) return { ok: false, message: "bu uygulama sürümünde gerçek kabuk yok — Lotus AI'nın Android uygulamasını güncelle" };
+
+        if (!real.ready) view.write("Telefonda bir izin penceresi açıldı: devam etmek için \"İzin ver\"e dokun.\n", "info");
+
+        let info;
+
+        try {
+
+            info = await Promise.race([
+                real.enable(),
+                new Promise((resolve, reject) => {
+
+                    const stop = () => reject(new Error("iptal edildi"));
+
+                    if (signal?.aborted) stop();
+                    else signal?.addEventListener("abort", stop, { once: true });
+                })
+            ]);
+
+        } catch (error) {
+
+            return { ok: false, message: `gerçek kabuk açılmadı: ${error?.message ?? error}` };
+        }
+
+        session = "real";
+
+        realHome = info.home;
+        realCwd = info.home;
+
+        root.classList.add("dc-real");
+
+        refreshMode();
+
+        updatePrompt();
+
+        view.write("GERÇEK KABUK — komutlar telefonda gerçekten çalışır (sanal disk değil)\n", "warn");
+        view.write(`kabuk: ${info.shell}${info.packageFolder ? " + paket klasörü (usr)" : ""}  ·  ev: ${info.home}\n`, "dim");
+        view.write("Çıkmak için: sanal  ·  Ctrl-C durdurur  ·  yardım için: help\n", "info");
+        view.write("Her satır ayrı çalışır (cd hatırlanır, değişkenler hatırlanmaz); vim/top/ssh gibi klavye bekleyen programlar çalışmaz; git/python/node hazır gelmez.\n", "dim");
+
+        renderHints();
+
+        return { ok: true };
+    }
+
+    function leaveReal() {
+
+        if (session !== "real") return;
+
+        session = "virtual";
+
+        root.classList.remove("dc-real");
+
+        refreshMode();
+
+        updatePrompt();
+
+        followUps = [];
+
+        view.write("Sanal oturuma dönüldü (cihazda saklanan disk). AI ve sanal komutlar yeniden açık.\n", "info");
+
+        renderHints();
     }
 
     function interrupt() {
@@ -561,6 +765,8 @@ function create({ disk, state }) {
         row.hidden = true;
 
         if (!settings.labels || !value.trim()) return;
+
+        if (session === "real") { renderRealLabel(row, value); return; }
 
         const natural = isNaturalLanguage(value, allNames);
 
@@ -593,6 +799,38 @@ function create({ disk, state }) {
         row.hidden = false;
     }
 
+    /** The label of a real line: the same plain words, but risk is judged by the real list. */
+    function renderRealLabel(row, value) {
+
+        const risk = realRisk(value);
+
+        const label = labelFor(value, hintContext());
+
+        // the label words describe the virtual commands: trust them only when every part is a known command
+        const known = Boolean(label.chip) && !label.error && label.parts.length > 0 && label.parts.every(part => !part.unknown && !part.unsupported && !part.code);
+
+        row.dataset.risk = risk.level;
+
+        row.title = known ? (label.detail || "") : "Bu satır telefonda gerçekten çalışır.";
+
+        const flags = known ? [...new Set(label.parts.flatMap(part => part.flags))].slice(0, 4) : [];
+
+        row.innerHTML = `
+            <span class="dc-chip-label">${escapeHtml(known ? label.chip : "telefon komutu")}</span>
+            ${flags.map(flag => `<span class="dc-flag">${escapeHtml(flag)}</span>`).join("")}
+            <span class="dc-risk-note">${escapeHtml(risk.level === "safe" ? "gerçekten çalışır" : (risk.reasons[0] ?? RISK_NOTE[risk.level]))}</span>
+        `;
+
+        row.hidden = false;
+    }
+
+    const REAL_STARTERS = [
+        { kind: "command", text: "ls", label: "listele", insert: "ls" },
+        { kind: "command", text: "pwd", label: "neredeyim", insert: "pwd" },
+        { kind: "command", text: "df", label: "disk durumu", insert: "df" },
+        { kind: "command", text: "sanal", label: "sanal diske dön", insert: "sanal" }
+    ];
+
     const STARTERS = [
         { kind: "command", text: "ls", label: "listele", insert: "ls" },
         { kind: "command", text: "help", label: "yardım", insert: "help" },
@@ -601,6 +839,18 @@ function create({ disk, state }) {
     ];
 
     function chipsFor(value) {
+
+        if (session === "real") {
+
+            if (!value.trim()) {
+
+                const recent = [...new Set([...realHistory].reverse())].filter(line => !/^(clear|exit|sanal)\b/.test(line)).slice(0, 3).map(line => ({ kind: "history", text: line, label: "son komut", insert: line }));
+
+                return [...recent, ...REAL_STARTERS].filter((item, index, all) => all.findIndex(other => other.insert === item.insert) === index).slice(0, 8);
+            }
+
+            return suggest(value, { ...hintContext(), limit: 8 });
+        }
 
         if (!value.trim()) {
 
@@ -682,15 +932,17 @@ function create({ disk, state }) {
 
     function walkHistory(direction) {
 
-        if (!history.length) return;
+        const list = activeHistory();
 
-        if (histIndex === -1) { if (direction > 0) return; draft = input.value; histIndex = history.length; }
+        if (!list.length) return;
 
-        histIndex = Math.min(history.length, Math.max(0, histIndex + direction));
+        if (histIndex === -1) { if (direction > 0) return; draft = input.value; histIndex = list.length; }
 
-        input.value = histIndex >= history.length ? draft : history[histIndex];
+        histIndex = Math.min(list.length, Math.max(0, histIndex + direction));
 
-        if (histIndex >= history.length) histIndex = -1;
+        input.value = histIndex >= list.length ? draft : list[histIndex];
+
+        if (histIndex >= list.length) histIndex = -1;
 
         try { input.setSelectionRange(input.value.length, input.value.length); } catch { /* ignore */ }
 
@@ -813,11 +1065,14 @@ function create({ disk, state }) {
 
     // ---- the cards' access to the terminal ----
 
+    // cards come from the virtual (AI) session: their commands must not run on the phone by accident
+    const virtualOnly = () => { showToast("Bu öneri sanal oturum içindi. Önce  sanal  yaz.", "info", 3500); };
+
     const cardApi = {
 
-        run: line => execute(line),
+        run: line => { if (session === "real") { virtualOnly(); return Promise.resolve({ code: 1 }); } return execute(line); },
 
-        fill: line => setValue(line),
+        fill: line => { if (session === "real") { virtualOnly(); return; } setValue(line); },
 
         apply: (dir, changes) => {
 
@@ -832,7 +1087,7 @@ function create({ disk, state }) {
 
         openKeys: () => openKeyWizard(),
 
-        confirm: (message, options) => showConfirm(message, options)
+        confirm: (message, options) => { if (session === "real") { virtualOnly(); return Promise.resolve(false); } return showConfirm(message, options); }
     };
 
     // ---- files from the device ----
@@ -937,13 +1192,16 @@ function create({ disk, state }) {
 
             toggleMenu(false);
 
+            if (session === "real") { showToast("Sanal diski sıfırlamak için önce  sanal  yaz (gerçek oturumda disk sıfırlanmaz).", "info", 4000); return; }
+
             if (await showConfirm("Sanal diskteki TÜM dosyalar silinip örnek dosyalarla yeniden başlanır. (Hemen ardından undo yazarak geri alabilirsin.)", { okLabel: "Sıfırla", danger: true })) execute("devcore sifirla --evet");
 
         } else if (action === "mode") {
 
             const now = computeMode();
 
-            if (now.mode === "ai") showToast("AI Mod: anahtarın ve internet var. Yazdığın istek, ilgili dosya içerikleri ve son çıktı seçtiğin yapay zekâ sağlayıcısına gönderilir; disk ve komutlar cihazında kalır.", "info", 7000);
+            if (session === "real") showToast("Gerçek kabuk: yazdığın komutlar bu telefonda çalışır; yapay zekâya hiçbir şey gönderilmez. Çıkmak için  sanal  yaz.", "info", 6000);
+            else if (now.mode === "ai") showToast("AI Mod: anahtarın ve internet var. Yazdığın istek, ilgili dosya içerikleri ve son çıktı seçtiğin yapay zekâ sağlayıcısına gönderilir; disk ve komutlar cihazında kalır.", "info", 7000);
             else if (/anahtar/i.test(now.reason)) { showToast("Standart Mod: yapay zekâ için bir API anahtarı gerekir.", "info", 4000); openKeyWizard(); }
             else showToast(`Standart Mod: ${now.reason}. Komutlar çevrimdışı çalışır.`, "info", 4500);
         }
@@ -1009,6 +1267,8 @@ function create({ disk, state }) {
         view.write(mode.mode === "ai" ? "● AI Mod: anahtarın ve internet var. Kendi cümlenle sorabilirsin:  ? js dosyalarını say\n" : `● Standart Mod: ${mode.reason}. Klasik terminal gibi çalışır; komutlar çevrimdışı çalışır.\n`, "info");
         view.write("Bu, cihazında saklanan sanal bir disk üzerinde çalışır (telefonun gerçek kabuğu değildir).\n", "dim");
 
+        if (typeof nativeBridge()?.shellRequest === "function") view.write("Komutları telefonda gerçekten çalıştırmak için:  gercek   (önce telefon izin sorar)\n", "hint");
+
         if (disk.fresh) view.write(`Başlamak için örnek bir proje hazır:  cd ornek  →  open index.html   ·   hepsi için  help\n`, "hint");
         else view.write("İpucu: help · Tab tamamlar · ↑ önceki komut · undo son değişikliği geri alır\n", "dim");
 
@@ -1025,6 +1285,8 @@ function create({ disk, state }) {
         clearInterval(modeTimer);
 
         controller?.abort();
+
+        real?.dispose();
 
         window.removeEventListener("online", onNetwork);
         window.removeEventListener("offline", onNetwork);

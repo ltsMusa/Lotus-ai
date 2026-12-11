@@ -196,8 +196,8 @@ test("native code stays within what the old compileSdk 29 / AIDE android.jar kno
 test("saveFile: Downloads write is guarded, name-safe and compatible with the old android.jar", { skip: !hasAndroid }, async () => {
     const java = await read("android/app/src/main/java/com/lotusai/app/MainActivity.java");
 
-    // The page only uses native saving from bridge 3 on.
-    assert.match(java, /public int bridgeVersion\(\)\s*\{\s*return 3;/);
+    // The page only uses native saving from bridge 3 on (the real shell raised the version to 4: still 3 or more).
+    assert.match(java, /public int bridgeVersion\(\)\s*\{\s*return [3-9];/);
     assert.match(await read("js/clipboard.js"), /bridgeVersion"\)\)\s*>=\s*3/);
 
     // Names are reduced to safe characters; only known text types keep their MIME type.

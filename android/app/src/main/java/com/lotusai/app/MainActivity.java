@@ -2,11 +2,13 @@ package com.lotusai.app;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
+import android.content.DialogInterface;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -18,6 +20,7 @@ import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
+import org.json.JSONObject;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -41,6 +44,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -113,6 +118,19 @@ public class MainActivity extends Activity {
     // Only Supabase's own sign-in address may be opened in the browser by the page.
     private static final String AUTH_HOST_SUFFIX = ".supabase.co";
     private static final String AUTH_PATH_PREFIX = "/auth/v1/authorize";
+
+    // Lotus DevCore "Gerçek Mod": commands that really run on the phone (see ShellRunner.java).
+    // The token is made only after the person agreed in a native dialog, and it is handed to the
+    // page's main frame only (an event), never returned to the caller of a bridge method — so a
+    // sandboxed preview frame, which can reach LotusNative too, can not get it.
+    private ShellRunner shellRunner = null;
+    private volatile String shellToken = null;
+    private boolean shellDialogOpen = false;
+
+    /** When the person last said "Vazgeç" to the real-shell dialog (ms since epoch; 0 = never). */
+    private long shellDeniedAt = 0;
+
+    private static final long SHELL_RETRY_DELAY_MS = 8000;
 
     // True between onStart and onStop = the app is on screen.
     private volatile boolean inForeground = false;
@@ -193,6 +211,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+
+        // Nothing a terminal command started should outlive the app screen.
+        if (shellRunner != null) shellRunner.cancelAll();
+
+        super.onDestroy();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
 
         super.onNewIntent(intent);
@@ -268,6 +295,191 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    // ------------------------------------------------------
+    // DEVCORE: REAL SHELL (the Java core is in ShellRunner.java)
+    // ------------------------------------------------------
+
+    private synchronized ShellRunner shell() {
+
+        if (shellRunner == null) {
+
+            shellRunner = new ShellRunner(
+                new File(getFilesDir(), "devcore-home"),
+                new File(getCacheDir(), "devcore-run"),
+                new File(getCacheDir(), "devcore-tmp"),
+                new File(getFilesDir(), "usr"),
+                new File("/system/bin/sh"),
+                null,
+                new ShellRunner.Listener() {
+
+                    @Override
+                    public void onOutput(String id, boolean isError, String text) {
+
+                        try {
+
+                            postShellEvent("lotus-shell-output", new JSONObject().put("id", id).put("e", isError).put("t", text).toString());
+
+                        } catch (Exception ignored) {
+                        }
+                    }
+
+                    @Override
+                    public void onExit(String id, ShellRunner.Result result) {
+
+                        try {
+
+                            JSONObject detail = new JSONObject();
+
+                            detail.put("id", id);
+                            detail.put("code", result.code);
+                            detail.put("cwd", result.cwd == null ? JSONObject.NULL : result.cwd);
+                            detail.put("timedOut", result.timedOut);
+                            detail.put("cancelled", result.cancelled);
+                            detail.put("truncated", result.truncated);
+                            detail.put("error", result.error == null ? JSONObject.NULL : result.error);
+
+                            postShellEvent("lotus-shell-exit", detail.toString());
+
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            );
+        }
+
+        return shellRunner;
+    }
+
+    /** A window event with data — the data is JSON built here, never text from the page. */
+    private void postShellEvent(final String name, final String detailJson) {
+
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+
+                if (webView != null) {
+                    webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('" + name + "',{detail:" + detailJson + "}))", null);
+                }
+            }
+        });
+    }
+
+    private boolean validShellToken(String token) {
+
+        String expected = shellToken;
+
+        if (expected == null || token == null) return false;
+
+        return MessageDigest.isEqual(expected.getBytes(), token.getBytes());
+    }
+
+    private static String newShellToken() {
+
+        byte[] bytes = new byte[16];
+
+        new SecureRandom().nextBytes(bytes);
+
+        StringBuilder text = new StringBuilder();
+
+        for (byte value : bytes) text.append(String.format(Locale.US, "%02x", value & 0xff));
+
+        return text.toString();
+    }
+
+    /** Tells the page's main frame that real commands are allowed (and how to ask for them). */
+    private void announceShellReady() {
+
+        try {
+
+            ShellRunner runner = shell();
+
+            JSONObject detail = new JSONObject();
+
+            detail.put("token", shellToken);
+            detail.put("shell", runner.shellPath());
+            detail.put("home", runner.home().getPath());
+            detail.put("packageFolder", runner.usesPackageFolder());
+
+            postShellEvent("lotus-shell-ready", detail.toString());
+
+        } catch (Exception ignored) {
+
+            dispatchWebEvent("lotus-shell-denied");
+        }
+    }
+
+    /** UI thread. The person decides, in a native dialog the page can not draw over or click. */
+    private void askShellConsent() {
+
+        if (shellToken != null) {
+
+            announceShellReady();
+
+            return;
+        }
+
+        if (shellDialogOpen) return;
+
+        // after "Vazgeç" the dialog does not come back for a few seconds (a page must not be able to nag with it)
+        if (System.currentTimeMillis() - shellDeniedAt < SHELL_RETRY_DELAY_MS) {
+
+            dispatchWebEvent("lotus-shell-denied");
+
+            return;
+        }
+
+        shellDialogOpen = true;
+
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this);
+
+        dialog.setTitle("Gerçek komut çalıştırılsın mı?");
+
+        dialog.setMessage(
+            "Lotus DevCore, yazdığın komutları bu telefonda GERÇEKTEN çalıştırmak istiyor.\n\n"
+            + "Komutlar Lotus AI'nın erişebildiği her şeye erişebilir (uygulamanın kendi dosyaları dahil) "
+            + "ve dosya silebilir ya da bozabilir. Yalnızca kendi yazdığın komutlar için izin ver.\n\n"
+            + "Uygulamayı kapatınca bu izin sıfırlanır."
+        );
+
+        dialog.setPositiveButton("İzin ver", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+
+                shellDialogOpen = false;
+
+                shellToken = newShellToken();
+
+                announceShellReady();
+            }
+        });
+
+        dialog.setNegativeButton("Vazgeç", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+
+                shellDialogOpen = false;
+
+                shellDeniedAt = System.currentTimeMillis();
+
+                dispatchWebEvent("lotus-shell-denied");
+            }
+        });
+
+        dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+            @Override
+            public void onCancel(DialogInterface d) {
+
+                shellDialogOpen = false;
+
+                shellDeniedAt = System.currentTimeMillis();
+
+                dispatchWebEvent("lotus-shell-denied");
+            }
+        });
+
+        dialog.show();
     }
 
     // ------------------------------------------------------
@@ -661,7 +873,51 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public int bridgeVersion() {
 
-            return 3;
+            return 4;
+        }
+
+        // ---------- DevCore: real shell ----------
+
+        /** True in an APK that has the real shell (an older one has no such method at all). */
+        @JavascriptInterface
+        public boolean shellSupported() {
+
+            return true;
+        }
+
+        /**
+         * Asks the person (native dialog). Nothing is returned: when they agree, the page's MAIN frame
+         * gets a "lotus-shell-ready" event carrying the token; if not, "lotus-shell-denied".
+         */
+        @JavascriptInterface
+        public void shellRequest() {
+
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+
+                    askShellConsent();
+                }
+            });
+        }
+
+        /** Starts a command. Returns "ok", or why not ("denied", "busy", "empty", "bad-id"…). Output comes as events. */
+        @JavascriptInterface
+        public String shellRun(String token, String id, String cwd, String command, int timeoutMs) {
+
+            if (!validShellToken(token)) return "denied";
+
+            String problem = shell().start(id, cwd, command, timeoutMs);
+
+            return problem == null ? "ok" : problem;
+        }
+
+        @JavascriptInterface
+        public boolean shellCancel(String token, String id) {
+
+            if (!validShellToken(token)) return false;
+
+            return shell().cancel(id);
         }
 
         /**

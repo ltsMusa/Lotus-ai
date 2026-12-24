@@ -63,6 +63,20 @@ Dosya yalnızca cihazına (Android'de İndirilenler klasörüne) yazılır; Lotu
   ve notlar eklenir. Tercihler (tema, kişiselleştirme vb.) yedekteki haline döner.
   Yedekteki anahtarlar havuza eklenir; zaten olanlar tekrarlanmaz, hiçbiri silinmez.
 
+## Kendi sunucum (Colab, kendi bilgisayarın …)
+
+Ayarlar → Yapay Zekâ → **Kendi sunucum**, Lotus'u senin kurduğun bir yapay zekâ sunucusuna bağlar (`colab/` klasöründeki
+sunucu ve Colab not defteri). Bu tamamen sana ait bir kurulumdur; Lotus bunun için hiçbir sunucu işletmez.
+
+- Sunucunun **adresi ve erişim anahtarı yalnızca bu cihazda** durur. Hesabına eşitlenmez, yedeğe de girmez.
+- Mesajların **doğrudan** senin sunucuna gider. Colab kullanıyorsan yol şöyledir: telefon → tünel hizmeti (Cloudflare) →
+  Colab'daki sunucun. Tünel hizmeti trafiği iletirken şifreyi çözer; Colab da Google'ın makinesidir. Çok özel şeyleri bu
+  yoldan geçirme. Kendi bilgisayarında, aynı Wi-Fi'da çalıştırırsan (`http://192.168…`) mesajlar evinin dışına çıkmaz.
+- Sunucuya bağlanan herkes anahtarı bilmek zorundadır; anahtarı paylaşma. Şüphelenirsen not defterini yeniden çalıştır:
+  yeni adres ve yeni anahtar üretilir, eskisi geçersiz olur.
+- Sunucu mesajlarını diske yazmaz; yalnızca isteğin türünü, durum kodunu ve süresini kendi günlüğüne yazar.
+- "Sunucuyu kaldır" adresi ve anahtarı bu cihazdan siler.
+
 ## Anahtar havuzu (birden fazla anahtar)
 
 Ayarlar → Yapay Zekâ → **Anahtar havuzu** ile bir sağlayıcı (Groq, Gemini, OpenAI, OpenRouter, Tavily, Jina) için istediğin
@@ -116,6 +130,7 @@ bilgisi silinir.
 |---|---|---|
 | Bir yapay zekâ sağlayıcısıyla sohbet | Groq, Google Gemini, OpenAI veya OpenRouter (seçtiğine göre) | Mesajların ve gerekirse eklediğin dosya/görsel |
 | "Sunucu üzerinden çalış" açık | Lotus sunucusu (Vercel) → sağlayıcı | Aynısı; sunucu mesajları kendi veritabanına kaydetmez, yalnızca hata durumunda hata kaydı tutar |
+| Ayarlar'da **"Kendi sunucum"** kuruluysa (seçtiysen ya da diğer sağlayıcılar yanıt veremediğinde yedek olarak) | Senin kendi sunucun (ör. Colab'daki GPU) ve ona giden yoldaki tünel hizmeti (Colab not defteri Cloudflare kullanır) | Mesajların ve eklediğin görseller; görsel üretimini açtıysan görsel isteğin. Lotus'un kendi sunucusuna hiçbir şey gitmez. Tünel hizmeti trafiği geçirirken şifreyi çözdüğü için teknik olarak görebilir; Colab'da çalışan sunucu da Google'ın makinesindedir |
 | Web araması açık | Tavily, Brave Search, Jina (ve haber/Vikipedi kaynakları) | Mesajından türetilen arama metni |
 | Derin araştırma | Arama sağlayıcıların (Tavily, Jina, Lotus sunucusu, Vikipedi) ve sayfa okuyucu `r.jina.ai` | Konundan türetilen birkaç arama metni; ve okunan sayfaların adresleri (okuyucu, sayfayı senin yerine açar). Okunan sayfalardan seçilen kısımlar yapay zekâ sağlayıcına rapor yazılırken gider. Sayfaların kendisi kaydedilmez; raporun altındaki kaynak listesi sohbetle birlikte kalır |
 | Kod Atölyesi | Yalnızca "Yapay Zekâ" bölümünü kullanırsan: seçili yapay zekâ sağlayıcın (Groq, Google, OpenAI, OpenRouter veya Lotus sunucusu) | İstediğin işlem (öneri, düzeltme…), projenin dosyaları ve konsoldaki hata/uyarı metni. Kodu çalıştırmak ve önizlemek tamamen cihazında olur; sayfa, uygulamanın kayıtlarına, anahtarlarına ve sohbetlerine erişemeyen yalıtılmış bir çerçevede çalışır (ama kodun kendisi internete istek atarsa bu istekler senin cihazından çıkar). Son projen yalnızca bu cihazın tarayıcı depolamasında (`lotus-workshop-v1`) saklanır; hesabına eşitlenmez |

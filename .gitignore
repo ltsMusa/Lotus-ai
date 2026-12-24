@@ -17,3 +17,7 @@ build/
 
 # Yerel model ağırlıkları (GitHub 100 MB sınırı; tools/fetch-local-ai.sh --with-model ile eklenir)
 models/*.gguf
+
+# Python
+__pycache__/
+*.pyc

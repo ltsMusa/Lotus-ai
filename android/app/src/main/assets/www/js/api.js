@@ -27,6 +27,8 @@ import GroqProvider from "./providers/groq.js";
 import OpenAIProvider from "./providers/openai.js";
 import OpenRouterProvider from "./providers/openrouter.js";
 import OllamaProvider from "./providers/ollama.js";
+import ServerProvider from "./providers/server.js";
+import { isServerConfigured } from "./serverPolicy.js";
 import LocalAI from "./providers/local.js";
 import { planRoute, Cooldowns, QUOTA_CODES } from "./router.js";
 import DeviceMonitor from "./deviceMonitor.js";
@@ -37,6 +39,7 @@ const PROVIDER_LABELS = {
     openai: "OpenAI",
     openrouter: "OpenRouter",
     ollama: "Yerel Ollama",
+    server: "Kendi sunucum",
     wasm: "Lotus Mini"
 };
 
@@ -189,7 +192,8 @@ export default class APIManager {
             groq: new GroqProvider(),
             openai: new OpenAIProvider(),
             openrouter: new OpenRouterProvider(),
-            ollama: new OllamaProvider()
+            ollama: new OllamaProvider(),
+            server: new ServerProvider()
         };
     }
 
@@ -202,14 +206,18 @@ export default class APIManager {
 
         const proxyOk = config.useBackendProxy && !config.isProxyUnreachable();
 
-        return [config.provider, ...config.providerPriority]
+        // The person's own server is always a candidate once it is set up — first when it is the chosen
+        // provider, otherwise after the hosted ones (so a Colab session that ended never stops the chat).
+        return [config.provider, ...config.providerPriority, "server"]
             .filter((name, index, all) =>
                 name !== "ollama" &&
                 this.providers[name] &&
                 config.providers[name] &&
                 all.indexOf(name) === index &&
-                // a personal key, or the Lotus server
-                (Boolean(config.providers[name].apiKey) || proxyOk)
+                (name === "server"
+                    ? isServerConfigured(config.providers.server)
+                    // a personal key, or the Lotus server
+                    : (Boolean(config.providers[name].apiKey) || proxyOk))
             );
     }
 
@@ -428,7 +436,8 @@ export default class APIManager {
 
             const hasPersonalKey = Boolean(config.providers[providerName]?.apiKey);
 
-            const goThroughProxy = config.useBackendProxy && !hasPersonalKey;
+            // Never for the person's own server: it is reached directly, with its own key.
+            const goThroughProxy = providerName !== "server" && config.useBackendProxy && !hasPersonalKey;
 
             const systemPrompt = buildSystemPrompt({ memoryContext, searchContext, personalization: config.personalization, userMessage: message });
 
@@ -582,7 +591,7 @@ export default class APIManager {
 
         try {
 
-            const work = config.useBackendProxy && !hasPersonalKey
+            const work = name !== "server" && config.useBackendProxy && !hasPersonalKey
                 ? callBackendProxy(name, {
                     messages: [{ role: "system", content: systemPrompt }, ...messages],
                     model: config.providers[name]?.model,
@@ -676,6 +685,13 @@ export default class APIManager {
         const personalOrder = ["gemini", "openai", "groq", "openrouter"].filter(
             name => config.providers[name]?.apiKey
         );
+
+        // The person's own server (when its model can see): first if it is the chosen provider, otherwise last.
+        if (isServerConfigured(config.providers.server)) {
+
+            if (config.provider === "server") personalOrder.unshift("server");
+            else personalOrder.push("server");
+        }
 
         const canUseServer = config.useBackendProxy && !config.isProxyUnreachable();
 

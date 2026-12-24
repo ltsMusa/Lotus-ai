@@ -313,7 +313,9 @@ export const GEMINI_NOTES = {
  * One honest sentence for the studio: what will make the next picture, and what to expect.
  * @param {{ gemini: "ready"|"parked"|"no-key", parkedKind?: string|null, waitMs?: number }} route
  */
-export function routeHint({ gemini = "no-key", parkedKind = null, waitMs = 0 } = {}) {
+export function routeHint({ gemini = "no-key", parkedKind = null, waitMs = 0, server = "off" } = {}) {
+
+    if (server === "ready") return "Görsel kendi sunucunda yapılacak (beklemesiz). Sunucu yapamazsa Gemini ya da ücretsiz servise geçilir.";
 
     if (gemini === "ready") return "Görsel Gemini ile yapılacak. Gemini yapamazsa ücretsiz servise geçilir.";
 

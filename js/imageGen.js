@@ -2,7 +2,13 @@
  * ==========================================================
  * Lotus AI - Image Generation
  * ==========================================================
- * Two ways to get a picture, tried in this order:
+ * Three ways to get a picture, tried in this order:
+ *
+ *  0. The person's OWN server (js/providers/server.js), when its picture module
+ *     is switched on in Settings: no key limits and no waiting. If it does not
+ *     answer, it is left alone for a couple of minutes (a Colab session that
+ *     ended should not slow down every picture) and the next way takes over,
+ *     with a one-line note.
  *
  *  1. Gemini (only with the user's own Gemini key): the image model
  *     answers with the picture itself, which is shrunk to a JPEG and
@@ -38,6 +44,8 @@
 import config from "./config.js";
 import { ProviderError } from "./providers/providerError.js";
 import { withKeyPool } from "./keyPool.js";
+import ServerProvider from "./providers/server.js";
+import { isServerConfigured, serverImageSize, describeServerFailure } from "./serverPolicy.js";
 
 import {
     normalizeImageSettings,
@@ -131,6 +139,55 @@ if (typeof window !== "undefined") {
 }
 
 // ----------------------------------------------------------
+// The person's own server
+// ----------------------------------------------------------
+
+const serverImages = new ServerProvider();
+
+/** After a failure the server is not asked again for pictures until this time (in memory only: a reload tries again). */
+let serverPausedUntil = 0;
+
+const SERVER_PAUSE_MS = 2 * 60 * 1000;
+
+/** The picture module is on in Settings, the server is set up, and it did not just fail. */
+function serverImagesOn(now = Date.now()) {
+
+    return config.providers.server?.images === true && isServerConfigured(config.providers.server) && now >= serverPausedUntil;
+}
+
+// A new address or key deserves a fresh try.
+if (typeof window !== "undefined") {
+
+    window.addEventListener("lotus:provider-key-changed", event => {
+
+        if (event.detail?.provider === "server") serverPausedUntil = 0;
+    });
+}
+
+/** @returns {Promise<{ url: string } | { fail: string }>}  `fail` is a ProviderError code */
+async function tryServer({ text, aspect, signal }) {
+
+    const { width, height } = serverImageSize(aspect);
+
+    try {
+
+        const { mime, base64 } = await serverImages.generateImage({ prompt: text, width, height, signal });
+
+        const url = await toStoredDataUrl(mime, base64);
+
+        return url ? { url } : { fail: "SERVER", message: "görsel saklanamayacak kadar büyük çıktı" };
+
+    } catch (error) {
+
+        if (error?.code === "ABORTED" || signal?.aborted) throw abortError();
+
+        serverPausedUntil = Date.now() + SERVER_PAUSE_MS;
+
+        return { fail: error?.code || "UNKNOWN", message: error?.message || describeServerFailure({ code: error?.code }) };
+    }
+}
+
+// ----------------------------------------------------------
 // What the UI may want to say before a picture is made
 // ----------------------------------------------------------
 
@@ -150,7 +207,8 @@ export function imageRoute(now = Date.now()) {
     return {
         gemini: !hasKey ? "no-key" : parked ? "parked" : "ready",
         parkedKind: parked ? park.kind : null,
-        waitMs: msUntilNextAnonymous({ lastAt: readNumber(LAST_ANON_KEY), now })
+        waitMs: msUntilNextAnonymous({ lastAt: readNumber(LAST_ANON_KEY), now }),
+        server: serverImagesOn(now) ? "ready" : "off"
     };
 }
 
@@ -527,7 +585,7 @@ async function pollinations({ text, aspect, signal, onStatus }) {
  * @param {(label: string) => void} [options.onStatus]         progress text (also the countdown)
  * @param {{ aspect?: string, style?: string, enhance?: boolean }} [options.settings]  default: the saved ones
  * @param {(system: string, user: string) => Promise<string|null>} [options.enhancer]  e.g. APIManager.completeOnce
- * @returns {Promise<{ url: string, provider: "gemini"|"pollinations", note: string|null, enhanced: string|null }>}
+ * @returns {Promise<{ url: string, provider: "server"|"gemini"|"pollinations", note: string|null, enhanced: string|null }>}
  *   `url` is a picture that has really loaded / been received.
  *   `note` is a one-line explanation when Gemini was tried and the free service made the picture.
  */
@@ -543,6 +601,18 @@ export async function generateImage(prompt, { signal, onStatus, settings = confi
 
     let note = null;
 
+    // 0. The person's own server, when its picture module is on.
+    if (serverImagesOn()) {
+
+        onStatus?.("Kendi sunucunda görsel oluşturuluyor...");
+
+        const result = await tryServer({ text: finalPrompt({ prompt: idea, enhanced, style, aspect }), aspect, signal });
+
+        if (result.url) return { url: result.url, provider: "server", note: null, enhanced };
+
+        note = `Kendi sunucun görsel üretemedi: ${result.message}`;
+    }
+
     // 1. Gemini, when a key is there and it has not just said no.
     const hasKey = Boolean(String(config.providers.gemini?.apiKey ?? "").trim());
 
@@ -552,12 +622,14 @@ export async function generateImage(prompt, { signal, onStatus, settings = confi
 
         const result = await tryGemini({ text: finalPrompt({ prompt: idea, enhanced, style, aspect, forGemini: true }), signal });
 
-        if (result.url) return { url: result.url, provider: "gemini", note: null, enhanced };
+        // `note` is still the server's "could not" when the picture came from Gemini instead: the person
+        // switched pictures on for their own GPU and should hear why it is not the one making them.
+        if (result.url) return { url: result.url, provider: "gemini", note, enhanced };
 
         // A refusal for safety reasons is about this prompt, not about Gemini — do not park it.
         if (result.fail !== "safety") parkGemini(result.fail);
 
-        note = GEMINI_NOTES[result.fail] ?? GEMINI_NOTES.other;
+        note = note ? `${note} ${GEMINI_NOTES[result.fail] ?? GEMINI_NOTES.other}` : (GEMINI_NOTES[result.fail] ?? GEMINI_NOTES.other);
     }
 
     // 2. The free service.

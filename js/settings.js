@@ -20,6 +20,8 @@ import DeviceProfile, { MODEL_BASE_CREDIT } from "./deviceProfile.js";
 import { showToast, showConfirm } from "./toast.js";
 import { icon } from "./utils.js";
 import { renderLocalSettings, bindLocalSettings } from "./settingsLocal.js";
+import { renderServerSettings, bindServerSettings } from "./settingsServer.js";
+import { isServerConfigured } from "./serverPolicy.js";
 import { THEMES } from "./themeList.js";
 import Notify from "./notify.js";
 import { hasNative } from "./nativeBridge.js";
@@ -147,8 +149,11 @@ function renderKeyWizardBlock() {
 
 function renderAIPanel() {
 
-    const providerOptions = Object.keys(PROVIDER_NAMES)
-        .map(key => `<option value="${key}" ${config.provider === key ? "selected" : ""}>${PROVIDER_NAMES[key]}</option>`)
+    // The person's own server is a choice only once it is set up.
+    const providerNames = isServerConfigured(config.providers.server) ? { ...PROVIDER_NAMES, server: "Kendi sunucum" } : PROVIDER_NAMES;
+
+    const providerOptions = Object.keys(providerNames)
+        .map(key => `<option value="${key}" ${config.provider === key ? "selected" : ""}>${providerNames[key]}</option>`)
         .join("");
 
     const providerFields = Object.keys(PROVIDER_NAMES).map(key => `
@@ -194,6 +199,8 @@ function renderAIPanel() {
         ${section("Sağlayıcılar", "Model adları zamanla değişir; “model bulunamadı” hatası alırsan güncel adı buraya yaz.")}
 
         ${providerFields}
+
+        ${renderServerSettings()}
 
         ${renderPoolSection()}
 
@@ -950,6 +957,8 @@ function bindPanelEvents(container, key) {
     if (key === "ai") {
 
         bindLocalSettings(container);
+
+        bindServerSettings(container);
 
         container.querySelector("#settings-provider-select")?.addEventListener("change", event => {
 

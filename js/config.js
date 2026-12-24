@@ -45,7 +45,10 @@ const DEFAULTS = {
         groq: { apiKey: "", extraKeys: [], model: "openai/gpt-oss-120b", visionModel: "qwen/qwen3.8-27b" },
         openai: { apiKey: "", extraKeys: [], model: "gpt-4o-mini" },
         openrouter: { apiKey: "", extraKeys: [], model: "openai/gpt-4o-mini" },
-        ollama: { baseUrl: "http://localhost:11434", model: "" } // "" = auto-pick by device tier
+        ollama: { baseUrl: "http://localhost:11434", model: "" }, // "" = auto-pick by device tier
+        // The person's own AI server (a Colab GPU, a PC …): js/providers/server.js, js/serverPolicy.js.
+        // baseUrl + apiKey are the whole setup; model "" = the server's default; images = use its picture module.
+        server: { baseUrl: "", apiKey: "", model: "", images: false }
     },
 
     voice: {
@@ -376,6 +379,34 @@ config.setGroqVisionModel = function (model) {
     this.providers.groq.visionModel = String(model || "").trim() || DEFAULTS.providers.groq.visionModel;
 
     persist();
+};
+
+/**
+ * Saves the person's own AI server. Only the given fields change.
+ * Making it the active provider is the caller's choice (setProvider("server")).
+ */
+config.setServer = function (updates = {}) {
+
+    const entry = this.providers.server;
+
+    if (typeof updates.baseUrl === "string") entry.baseUrl = updates.baseUrl.trim();
+    if (typeof updates.apiKey === "string") entry.apiKey = updates.apiKey.trim();
+    if (typeof updates.model === "string") entry.model = updates.model.trim();
+    if (typeof updates.images === "boolean") entry.images = updates.images;
+
+    persist();
+
+    // A new address or key may be what a parked server was waiting for (js/router.js listens).
+    try {
+
+        window.dispatchEvent(new CustomEvent("lotus:provider-key-changed", { detail: { provider: "server" } }));
+
+    } catch {
+
+        // no window (tests)
+    }
+
+    return entry;
 };
 
 config.setOllamaBaseUrl = function (url) {
